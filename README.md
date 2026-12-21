@@ -119,7 +119,9 @@ The first run may download Electron. Preparation copies the browser libraries, f
 
 ## Release checks
 
-The [Windows workflow](.github/workflows/windows.yml) builds and tests pushes to main, pull requests and manual runs. It also installs and launches the installer on the disposable runner. Publish the Windows installer as `ScholarPresents-Setup-x64.exe` with `SHA256SUMS.txt` in the GitHub release. The download page in `docs/` always links to the latest published assets. Set GitHub Pages to deploy the `main` branch from `/docs`.
+The [Windows workflow](.github/workflows/windows.yml) builds and tests pushes to main, pull requests and manual runs. It also installs and launches the installer on the disposable runner. Publish the Windows installer as `ScholarPresents-Setup-x64.exe` with `SHA256SUMS.txt` in the GitHub release. The download page in `docs/` always links to the latest published assets.
+
+The [Publish installer page workflow](.github/workflows/pages.yml) deploys the static download page and logo through GitHub Actions when the page or workflow changes on `main`. In **Settings → Pages**, set **Source** to **GitHub Actions**. To deploy manually, choose **Actions → Publish installer page → Run workflow** on `main`. The installer stays in GitHub Releases.
 
 Before public distribution, confirm the project license and publisher, configure signing if desired, and verify the installer on a clean Windows machine. Check a real webcam and microphone, a longer recording, pause and resume, playback outside the editor, and Office conversion with the fonts you use. Test without LibreOffice to confirm the PDF fallback message.
 
