@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ScholarPresents</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="production.css">
+<script src="/vendor/lucide.js"></script>
+<script src="/vendor/purify.js"></script>
+<script src="/vendor/html2canvas.js"></script>
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="brand.svg" alt="">ScholarPresents</div>
+  <nav>
+    <button id="studioTab" class="chosen"><i data-lucide="monitor-play"></i>Studio</button>
+    <button id="editorTab" disabled title="Record a take or open a recording to edit"><i data-lucide="clapperboard"></i>Editor</button>
+  </nav>
+  <div class="row">
+    <button id="library"><i data-lucide="folder-open"></i>Recordings</button>
+    <button id="open" class="primary"><i data-lucide="upload"></i>Open deck</button>
+    <select id="exportQuality" title="Export resolution" aria-label="Export quality" hidden><option value="540">540p · Compact</option><option value="720">720p · HD</option><option value="1080">1080p · Full HD</option></select>
+    <button id="export" hidden class="primary"><i data-lucide="download"></i>Export video</button>
+  </div>
+</header>
+<main id="studio">
+  <aside>
+    <div class="asideTitle">Slides <span id="count" class="tag"></span></div>
+    <div id="thumbs"></div>
+  </aside>
+  <section class="work">
+    <div class="info">
+      <div class="row name"><i data-lucide="presentation"></i><strong id="deckName"></strong><span id="sample" class="tag">Sample deck</span></div>
+      <div class="row">
+        <span id="status" hidden>Recording</span>
+        <button id="scriptButton"><i data-lucide="file-text"></i>Script</button>
+        <div id="studioNotes"></div>
+        <select id="quality" title="Recording resolution" aria-label="Recording quality"><option value="540">540p · Compact</option><option value="720">720p · HD</option><option value="1080">1080p · Full HD</option></select>
+        <button id="focus" class="square" title="Toggle focus mode (F)" aria-label="Toggle focus mode"><i data-lucide="maximize"></i></button>
+      </div>
+    </div>
+    <div class="stage">
+      <div id="frame">
+        <canvas width="1280" height="720" id="canvas" aria-label="Slide and camera preview"></canvas>
+        <div id="overlay" hidden tabindex="0" aria-label="Move camera with arrow keys or resize with plus and minus">
+          <div id="handle" title="Resize camera"><i data-lucide="move-diagonal-2"></i></div>
+        </div>
+      </div>
+    </div>
+    <div id="takeBar" hidden><strong id="takeMode"></strong><span>Only this slide will be recorded.</span><button id="cancelRetake" class="outline">Back to editor</button></div>
+    <div class="step">
+      <button id="prev" class="square outline" title="Previous slide (←)" aria-label="Previous slide"><i data-lucide="chevron-left"></i></button>
+      <span id="position"></span>
+      <button id="next" class="square outline" title="Next slide (→)" aria-label="Next slide"><i data-lucide="chevron-right"></i></button>
+    </div>
+    <div class="dock">
+      <div class="device">
+        <button id="mic" aria-pressed="false"><i data-lucide="mic-off"></i>Mic off</button>
+        <button class="arrow" id="micMenu" title="Microphone settings" aria-label="Microphone settings"><i data-lucide="chevron-up"></i></button>
+        <div class="settings" id="audioSettings" hidden>
+          <label>Microphone<select id="audioInput"></select></label>
+          <meter id="level" min="0" max="1" value="0"></meter>
+          <small>Turn on the mic to check your input level.</small>
+        </div>
+      </div>
+      <div class="device">
+        <button id="cam" aria-pressed="false"><i data-lucide="video-off"></i>Camera off</button>
+        <button class="arrow" id="camMenu" title="Camera settings" aria-label="Camera settings"><i data-lucide="chevron-up"></i></button>
+        <div class="settings" id="videoSettings" hidden>
+          <label>Camera<select id="videoInput"></select></label>
+          <label>Shape<select id="shape"></select></label>
+          <label>Camera quality<select id="cameraQuality"><option value="360">360p · Compact</option><option value="480">480p · Standard</option><option value="720">720p · HD</option><option value="1080">1080p · Full HD</option></select></label>
+          <small id="cameraInfo">Actual detail depends on your webcam.</small>
+          <label><input type="checkbox" id="mirror" checked> Mirror camera</label>
+          <small>Drag the camera to move it. Drag the corner to resize.</small>
+          <small>The editable camera source includes the wider 4:3 crop. Share the exported video to keep project files private.</small>
+        </div>
+      </div>
+      <div class="rule"></div>
+      <span id="timer">00:00:00</span>
+      <button id="pause" class="outline" hidden><i data-lucide="pause"></i>Pause</button>
+      <button id="record" disabled><i data-lucide="circle"></i>Start recording</button>
+    </div>
+  </section>
+</main>
+<main id="editor" hidden>
+  <div id="editorTop">
+    <aside class="shots">
+      <div class="asideTitle">Slides <span class="tag" id="visits"></span></div>
+      <div id="markers"></div>
+    </aside>
+    <section id="monitor">
+      <div class="info editHead">
+        <div class="row name"><i data-lucide="film"></i><strong id="takeName"></strong></div>
+        <div class="row"><div id="editNotes"></div><button id="addOverlay" title="Add an image or picture-in-picture video"><i data-lucide="layers"></i>Add overlay</button>
+          <button id="insertVideo" class="outline" title="Insert a full-screen clip at the playhead"><i data-lucide="video"></i>Insert video</button><button id="appendVideo" class="square outline" title="Append a video at the end" aria-label="Append video"><i data-lucide="list-plus"></i></button></div>
+      </div>
+      <div class="stage">
+        <div id="viewer">
+          <canvas width="1280" height="720" id="player" aria-label="Edited video preview"></canvas>
+          <div id="transformBox" hidden tabindex="0" aria-label="Drag to move, use the corner to resize"><div id="resizeGrip"><i data-lucide="move-diagonal-2"></i></div></div>
+        </div>
+      </div>
+      <div class="transport">
+        <span id="playhead"></span>
+        <div class="row">
+          <button class="square" id="back" title="Previous frame (←)" aria-label="Previous frame"><i data-lucide="step-back"></i></button>
+          <button class="primary square" id="play" title="Play or pause (Space)" aria-label="Play or pause"><i data-lucide="play"></i></button>
+          <button class="square" id="forward" title="Next frame (→)" aria-label="Next frame"><i data-lucide="step-forward"></i></button>
+        </div>
+        <span id="saveState"></span>
+      </div>
+    </section>
+    <aside class="inspector">
+      <div class="tabs">
+        <button id="videoTab" title="Video and transitions" aria-label="Video and transitions"><i data-lucide="film"></i></button>
+        <button id="cameraTab" title="Camera" aria-label="Camera"><i data-lucide="video"></i></button>
+        <button id="audioTab" title="Narration" aria-label="Narration"><i data-lucide="audio-lines"></i></button>
+        <button id="overlaysTab" title="Overlays" aria-label="Overlays"><i data-lucide="layers"></i></button>
+      </div>
+      <div id="properties"></div>
+    </aside>
+  </div>
+  <section id="editTools">
+    <div class="info" id="toolbar">
+      <div class="row">
+        <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button>
+        <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><i data-lucide="redo-2"></i></button>
+        <span class="rule"></span>
+        <button id="split" title="Split selected track at playhead (S)"><i data-lucide="split"></i>Split</button>
+        <button id="remove" title="Delete selected clip (Delete)" aria-label="Delete selected clip"><i data-lucide="trash-2"></i></button>
+        <span class="rule"></span>
+        <button id="in" title="Set selection start (I)">Set start</button>
+        <button id="out" title="Set selection end (O)">Set end</button>
+        <button id="cut" title="Remove the selected time from all tracks"><i data-lucide="scissors"></i>Cut range</button>
+        <button id="clear" hidden title="Clear selection (Esc)" aria-label="Clear selection"><i data-lucide="x"></i></button>
+      </div>
+      <div class="row zoom">
+        <button id="minus" title="Zoom out" aria-label="Zoom out"><i data-lucide="zoom-out"></i></button>
+        <input type="range" id="zoom" min="1" max="16" step=".25" value="1" aria-label="Timeline zoom">
+        <button id="plus" title="Zoom in" aria-label="Zoom in"><i data-lucide="zoom-in"></i></button>
+        <button id="fit" title="Fit timeline to window" aria-label="Fit timeline to window"><i data-lucide="scan"></i></button>
+      </div>
+    </div>
+    <div class="tracks">
+      <div class="trackNames">
+        <div>TRACKS</div>
+        <button data-track="video"><i data-lucide="film"></i>Video</button>
+        <button data-track="camera"><i data-lucide="video"></i>Camera</button>
+        <button data-track="overlays"><i data-lucide="layers"></i>Overlay</button>
+        <button data-track="audio"><i data-lucide="audio-lines"></i>Audio</button>
+      </div>
+      <div id="scroll">
+        <div id="timeline">
+          <div id="ruler"></div>
+          <div class="lane" id="videoLane"></div>
+          <div class="lane" id="cameraLane"></div>
+          <div class="lane" id="overlaysLane"></div>
+          <div class="lane" id="audioLane"></div>
+          <div id="selection" hidden></div>
+          <div id="needle"></div>
+        </div>
+      </div>
+    </div>
+    <div class="info timelineFooter"><span id="instruction"></span><strong id="remaining"></strong></div>
+  </section>
+</main>
+<div id="notes" hidden>
+  <button id="notesButton" aria-label="Presenter notes" aria-expanded="false" aria-pressed="false" title="Hover for notes. Click to pin."><i data-lucide="notebook-pen"></i><span>Notes</span></button>
+  <div id="notePanel" hidden>
+    <div class="info" id="noteDrag" title="Drag to move notes"><i data-lucide="grip-vertical"></i><strong id="noteTitle"></strong><button id="resetNote" class="square" title="Reset position and size" aria-label="Reset note position and size"><i data-lucide="rotate-ccw"></i></button><button id="closeNote" class="square" aria-label="Close notes"><i data-lucide="x"></i></button></div>
+    <textarea id="noteText" aria-label="Private slide notes" placeholder="Add your talking points…" rows="7"></textarea>
+    <div class="noteFoot"><small title="Saved on this device. Excluded from video."><i data-lucide="eye-off"></i> Private</small><label>Opacity <input type="range" id="noteOpacity" min="35" max="100" value="78" aria-label="Notes background opacity"></label></div>
+    <div id="noteResize" title="Drag to resize notes" aria-label="Resize notes"><i data-lucide="move-diagonal-2"></i></div>
+  </div>
+</div>
+<dialog id="scripts">
+  <div class="info"><h2>Import a script</h2><button class="square" id="closeScripts" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <p>Put <b>Slide 1</b>, <b>Slide 2</b> and so on above each section. Importing sends each section to that slide’s private notes.</p>
+  <div class="templates"><strong>Sample scripts</strong>
+    <div class="row">
+      <button data-template="docx" class="outline"><i data-lucide="download"></i>Word</button>
+      <button data-template="pdf" class="outline"><i data-lucide="download"></i>PDF</button>
+      <button data-template="txt" class="outline"><i data-lucide="download"></i>Text</button>
+      <button data-template="md" class="outline"><i data-lucide="download"></i>Markdown</button>
+    </div>
+  </div>
+  <p id="scriptInfo" role="status"></p>
+  <div id="mapping"></div>
+  <label id="conflict" hidden>If a slide already has notes<select id="notePolicy"><option value="keep">Keep existing notes</option><option value="append">Append the script to existing notes</option><option value="replace">Replace notes on matched slides</option></select></label>
+  <div class="info"><button class="outline" id="readScript"><i data-lucide="folder-open"></i>Choose script</button><button class="primary" id="applyNotes" disabled>Assign to slides</button></div>
+</dialog>
+<dialog id="joinPicker">
+  <div class="info"><strong id="joinTitle"></strong><button id="joinClose" class="square" aria-label="Dismiss"><i data-lucide="x"></i></button></div>
+  <div class="effects" id="joinEffects"></div>
+  <label>Duration <output id="joinSeconds"></output><input type="range" min=".1" max="1.5" step=".05" id="joinTime"></label>
+  <div class="info"><button id="joinPreview" class="outline">Preview</button><button id="joinApply" class="primary">Apply</button></div>
+</dialog>
+<dialog id="takeHistory">
+  <div class="info"><h2 id="historyTitle"></h2><button id="historyClose" class="square" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <p>Choose a recording for this clip. Other versions stay here until you remove them.</p>
+  <div id="historyList"></div>
+</dialog>
+<dialog id="removeTake"><h2>Remove this recording?</h2><p id="removeMessage"></p><div class="info"><button id="keepTake" class="outline">Cancel</button><button id="confirmRemove" class="danger">Delete from history</button></div></dialog>
+<dialog id="takes">
+  <div class="info"><h2>Your recordings</h2><button class="square" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <div id="list"></div>
+  <button id="reveal" class="outline"><i data-lucide="folder-open"></i>Open recordings folder</button>
+</dialog>
+<dialog id="busy"><div class="row"><span class="spinner"></span><span id="message"></span><button hidden class="outline" id="cancelExport">Cancel</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

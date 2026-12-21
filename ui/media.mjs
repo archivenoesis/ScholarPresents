@@ -1,0 +1,194 @@
+import { VideoSample, MediaStreamAudioTrackSource, Output, StreamTarget, WebMOutputFormat,
+  VideoSampleSource, Input, UrlSource, ALL_FORMATS } from '/vendor/media.mjs'
+import { SessionClock, mark } from '/shared/model.mjs'
+import { assetUrl, duration, visitMarkers } from '/shared/timeline.mjs'
+import { cameraState, captureCamera, level } from './devices.mjs'
+
+const videoConfig = { codec:'vp8',bitrate:4000000,keyFrameInterval:1,latencyMode:'realtime' }
+function outputFor(camera) {
+  const target = new StreamTarget(new WritableStream({
+    write: ({position,data}) => studio.write(position,data,camera)
+  }))
+  return new Output({format:new WebMOutputFormat(),target})
+}
+const fps = 24
+
+class Capture {
+  constructor(canvas,camera=false) {
+    this.canvas=canvas
+    this.output=outputFor(camera)
+    const bitrate=(camera?{360:800000,480:1250000,720:2700000,1080:5000000}:{540:2200000,720:4000000,1080:8500000})[canvas.height]
+    this.video=new VideoSampleSource({...videoConfig,bitrate})
+    this.output.addVideoTrack(this.video)
+  }
+  push(time,keyFrame) {
+    const pending = this.flush(time)
+    this.held = new VideoSample(this.canvas,{timestamp:time})
+    this.keyFrame = keyFrame
+    return pending
+  }
+  flush(end) {
+    const sample=this.held
+    if (!sample) return
+    this.held=null
+    sample.setDuration(end-sample.timestamp)
+    return this.video.add(sample,this.keyFrame ? {keyFrame:true}:undefined).finally(()=>sample.close())
+  }
+}
+
+async function storeSlide(n, canvas) {
+  const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'))
+  if (!blob) throw Error('Could not save slide '+n)
+  await studio.slide(n,new Uint8Array(await blob.arrayBuffer()))
+}
+
+export class Recording {
+  markers=[]
+  pending=new Set()
+  slides=new Set()
+  layers={ camera:[], peaks:[] }
+  last=-1
+  constructor(canvas, audioTrack, onError, height=480) {
+    this.layers.height=canvas.height
+    this.layers.cameraHeight=height
+    this.main=new Capture(canvas)
+    this.camera=new Capture(new OffscreenCanvas(height*4/3,height),true)
+    this.ctx=this.camera.canvas.getContext('2d',{alpha:false})
+    this.audio=new MediaStreamAudioTrackSource(audioTrack,{codec:'opus',bitrate:128000},{timestampBase:'zero'})
+    this.main.output.addAudioTrack(this.audio)
+    this.onError=error=>{this.failure=error; onError(error)}
+    this.audio.errorPromise.catch(this.onError)
+  }
+  async start(name, index, slide, notesKey, parent) {
+    await studio.begin(name,notesKey,parent)
+    try {
+      await Promise.all([this.main.output.start(),this.camera.output.start()])
+      this.clock=new SessionClock()
+      this.frame(index,slide,true)
+    } catch (error) { await this.cancel(); throw error }
+  }
+  get paused(){ return this.clock.pausedAt!==null }
+  track(promise) {
+    if (!promise) return
+    this.pending.add(promise)
+    promise.catch(this.onError).finally(()=>this.pending.delete(promise))
+  }
+  frame(index,slide,force=false) {
+    if (this.paused || this.stopped) return
+    const t=this.last<0 ? 0 : Math.round(this.clock.elapsed*1000)/1000
+    if (t<=this.last) return
+    const bucket=Math.floor(t*20)
+    if (bucket>=this.layers.peaks.length) {
+      while (this.layers.peaks.length<bucket) this.layers.peaks.push(0)
+      this.layers.peaks.push(level())
+    }
+    const pose=cameraState(), lastPose=this.layers.camera.at(-1)
+    const switched=lastPose?.visible!==pose.visible
+    const changed=index!==this.markers.at(-1)?.slide
+    if (!force && !changed && !switched &&
+        (t-this.last<(pose.visible ? .035 : .5) || this.pending.size>=5)) return
+    this.last=t
+    if (changed) {
+      mark(this.markers,index,t)
+      if (!this.slides.has(index)) {
+        this.slides.add(index)
+        this.track(storeSlide(index,slide))
+      }
+    }
+    if (switched || (pose.visible && Object.keys(pose).some(k=>lastPose[k]!==pose[k]))) {
+      this.layers.camera.push({time:t,...pose})
+    }
+    this.track(this.main.push(t,changed))
+    if (pose.visible || switched) captureCamera(this.ctx,pose.visible)
+    this.track(this.camera.push(t,switched || changed))
+  }
+  toggle(index,slide) {
+    if (this.paused) {
+      this.clock.resume()
+      this.audio.resume()
+      this.frame(index,slide,true)
+    } else { this.clock.pause();this.audio.pause() }
+  }
+  async stop() {
+    this.stopped=true
+    this.audio.close()
+    const end=Math.max(this.clock.elapsed,this.last+1/fps)
+    await Promise.all([...this.pending,this.main.flush(end),this.camera.flush(end)])
+    if (this.failure) throw this.failure
+    await Promise.all([this.main.output.finalize(),this.camera.output.finalize()])
+    return studio.finish(end,this.markers,false,this.layers)
+  }
+  async cancel() {
+    if (this.cancelled) return
+    this.cancelled=this.stopped=true
+    for (const source of [this.camera,this.main]) {
+      source.held?.close()
+      await source.output.cancel().catch(()=>{})
+    }
+    await studio.abort()
+  }
+}
+
+export async function inspectMedia(id,insert) {
+  const entry=await studio.importMedia(id,insert)
+  if (!entry) return
+  const url=assetUrl(id,entry.file)
+  if (entry.type==='image') {
+    const image=new Image()
+    image.src=url
+    await image.decode()
+    return {...entry,aspect:image.naturalWidth/image.naturalHeight,limit:86400}
+  }
+  const input=new Input({source:new UrlSource(url),formats:ALL_FORMATS})
+  try {
+    const [video,audio]=await Promise.all([input.getPrimaryVideoTrack(),input.getPrimaryAudioTrack()])
+    if (!video || !await video.canDecode() || (audio && !await audio.canDecode())) throw Error()
+    const limit=await input.computeDuration()
+    if (!Number.isFinite(limit) || limit<.05) throw Error()
+    return {...entry,aspect:await video.getDisplayWidth()/await video.getDisplayHeight(),limit,audio:!!audio,gain:1}
+  } catch { throw Error('This video cannot be decoded. Try a WebM with VP8 or VP9 video and Opus audio.') }
+  finally { input.dispose() }
+}
+
+export async function exportTake(take, edit, changed, signal, progress, height) {
+  if (!await studio.beginExport()) return
+  let worker
+  try {
+    const sourceHeight=take.layers?.height || 720
+    height=height || sourceHeight
+    if (!changed && !take.cuts.length && height===sourceHeight) {
+      progress(null)
+      return await studio.finish(take.duration,take.markers,true)
+    }
+    progress(0)
+    worker=new Worker(new URL('./export.mjs',import.meta.url),{type:'module'})
+    await new Promise((resolve,reject)=>{
+      signal.onabort=()=>reject(signal.reason)
+      worker.onerror=e=>reject(Error(e.message || 'The export worker stopped.'))
+      worker.onmessage=async ({data})=>{
+        if (data.error) return reject(Error(data.error))
+        if (data.done) return resolve()
+        if (data.progress!=null) return progress(data.progress)
+        try {
+          await studio.write(data.position,data.bytes)
+          if (!signal.aborted) worker.postMessage({written:true})
+        } catch(error) { reject(error) }
+      }
+      // Send only active camera events. Archived waveforms and deleted
+      // timeline visits are never needed in the encoder.
+      const versions={}
+      for(const clip of edit.video) {
+        if(!clip.version) continue
+        const slot=clip.slot||clip.id
+        const item=take.versions[slot].items.find(v=>v.uid===clip.version)
+        const group=versions[slot]??={items:[]}
+        if(!group.items.some(v=>v.uid===item.uid)) group.items.push({uid:item.uid,layers:{camera:item.layers.camera}})
+      }
+      worker.postMessage({take:{id:take.id,versions,layers:take.layers && {camera:take.layers.camera}},edit,height})
+    })
+    return await studio.finish(duration(edit),visitMarkers(edit))
+  } catch(error) {
+    await studio.abort()
+    if (!signal.aborted) throw error
+  } finally { worker?.terminate(); signal.onabort=null }
+}

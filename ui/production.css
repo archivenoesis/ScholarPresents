@@ -1,0 +1,56 @@
+#quality,#exportQuality{width:auto;max-width:145px;margin:0;font-size:12px;background:white;padding:8px}
+#videoSettings{max-height:calc(100vh - 155px);overflow-y:auto}
+.retaking #studio aside,.retaking .step,.retaking #sample,.retaking #open,.retaking #library,.retaking #focus,.retaking #scriptButton{display:none}
+#takeBar{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 0;font-size:13px}
+#takeBar span,dialog p,.takeRow small{color:var(--muted)}
+#properties :is(#rerecord,#recordMore,#historyButton){width:100%;margin-top:6px}
+#properties #rerecord{background:var(--purple);color:white;border-color:transparent}
+#properties #rerecord:hover{filter:brightness(.94)}
+#appendVideo{width:34px;padding:0}
+.join{position:absolute;z-index:6;transform:translateX(-50%);bottom:-3px;width:25px;height:18px;padding:0;box-shadow:0 1px 4px #392b6838;background:white;color:#55409b;border:1px solid #9f91d8;border-radius:6px}
+.join svg{width:14px;height:14px;stroke-width:2.4}
+.join.applied,.join:hover,.takeRow .chosen{background:var(--purple);color:white;border-color:white}
+#joinPicker{margin:0;position:fixed;width:362px;padding:16px;font-size:13px;box-shadow:0 6px 36px #28245238}
+#joinPicker::backdrop{background:#19133d15}
+#joinEffects{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:14px 0}
+#joinEffects .effect{display:grid;grid-template-rows:1fr auto;padding:4px 4px 8px;gap:6px;font-size:11px;border:1px solid var(--edge);height:auto}
+#joinEffects .effect:is(.chosen,:hover){color:var(--purple);border-color:var(--purple);box-shadow:0 0 0 1px var(--purple)}
+#joinSeconds{float:right;font-weight:600;color:var(--purple)}
+#joinTime{width:100%;display:block;margin:10px 0 20px;cursor:pointer}
+#scripts,#takeHistory,#removeTake{width:min(535px,92vw);font-size:14px;max-height:93vh;overflow:auto}
+dialog p{font-size:13px;line-height:1.55}
+.templates{background:#f5f4fc;padding:14px;border-radius:11px}
+.templates .row{margin-top:10px;gap:6px}
+.templates button{background:white;flex:1;padding:0 8px;font-size:12px;height:34px}
+.templates svg{width:15px}
+#mapping{max-height:28vh;overflow:auto;margin:14px 0}
+#mapping div{padding:9px 2px;border-bottom:1px solid var(--edge);display:grid;gap:5px;font-size:12px;line-height:1.5}
+#mapping span{color:var(--muted);white-space:pre-line;overflow-wrap:anywhere}
+#conflict{display:block;margin-bottom:20px;font-size:13px}
+#historyList{max-height:52vh;overflow:auto}
+.takeRow{gap:10px;padding:12px 0;border-top:1px solid var(--edge)}
+.takeLabel{flex:1;display:grid;gap:5px}
+.takeRow .chosen:disabled{opacity:1}
+#confirmRemove{color:white;background:#b52b45}
+@media(max-width:1220px){
+  #quality,#exportQuality{max-width:107px}
+  #studio .info .row{gap:5px}
+  #studio .info button{padding:0 8px;font-size:12px}
+  #studio .info #sample{display:none}
+  #editor .editHead .row{gap:4px}
+  .join{height:16px}
+}
+#notePanel{display:flex;flex-direction:column;padding:6px 12px 9px;background:rgb(250 250 255 / var(--paper,78%));border-color:#ffffffba;box-shadow:0 6px 32px #1111323d,0 0 0 1px #31275021}
+#noteDrag,#noteResize{touch-action:none}
+#noteDrag{gap:4px;cursor:move;min-height:32px;font-size:13px}
+#noteDrag>svg{width:16px}
+#noteTitle{flex:1;text-shadow:0 1px 3px white}
+#notePanel .square{height:28px;width:28px;padding:0}
+#notePanel .square svg{width:15px}
+#noteText{flex:1;min-height:0;max-height:none;margin:4px 0 8px;padding:7px 8px;resize:none;background:#ffffff24;color:#101024;text-shadow:0 0 3px #fffe;font-size:16px;font-weight:510;border-color:#37365320;scrollbar-width:thin}
+.noteFoot,.noteFoot small,.noteFoot label{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600}
+.noteFoot{justify-content:space-between;padding:1px 17px 1px 2px;text-shadow:0 1px 3px white}
+.noteFoot svg,#noteResize svg{width:14px;height:14px}
+#noteOpacity{width:clamp(68px,7vw,101px);height:5px}
+#noteResize{position:absolute;right:0;bottom:0;cursor:nwse-resize;padding:5px;display:flex}
+@media(max-width:1160px){header:has(#export:not([hidden])) nav{position:static;transform:none}header .row button{padding:0 9px}}

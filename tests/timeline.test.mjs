@@ -1,0 +1,114 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { newEdit, ripple, duration, key, visitMarkers, scene, trim, splitTrack, laneRows,
+  detachAudio, audioParts, overlayBox, fadeAt, silence } from '../shared/timeline.mjs'
+
+const take={duration:10,cuts:[],markers:[{slide:1,time:0},{slide:2,time:4},{slide:1,time:6}],
+  layers:{camera:[
+    {time:0,visible:true,x:.7,y:.5,width:.2,circle:true,mirror:false},
+    {time:2,visible:false},
+    {time:5,visible:true,x:.1,y:.1,width:.2,circle:false,mirror:true}
+  ]}}
+const insert=()=>({id:key(),name:'demo.mp4',file:'asset.mp4',offset:0,length:2,limit:2,audio:true,gain:.6,fade:0})
+
+test('inserting a video pauses all original sources and remaps later markers',()=>{
+  const edit=newEdit(take)
+  edit.overlays.push({start:1,length:7,id:key(),offset:0})
+  ripple(edit,3,3,insert())
+  assert.equal(duration(edit),12)
+  assert.deepEqual(edit.audio.map(c=>[c.start,c.length,c.offset]),[[0,3,0],[5,7,3]])
+  assert.deepEqual(edit.overlays.map(c=>[c.start,c.length,c.offset]),[[1,2,0],[5,5,2]])
+  assert.equal(scene(edit,take,3).clip.name,'demo.mp4')
+  assert.equal(scene(edit,take,5).source,3)
+  assert.deepEqual(visitMarkers(edit).map(m=>m.time),[0,5,6,8])
+  ripple(edit,3,5)
+  assert.deepEqual(visitMarkers(edit),take.markers)
+  assert.equal(duration(edit),10)
+})
+
+test('a ripple cut inside an insert trims only the removed interval',()=>{
+  const edit=newEdit(take)
+  ripple(edit,4,4,insert())
+  ripple(edit,4.25,5.75)
+  assert.equal(duration(edit),10.5)
+  assert.equal(scene(edit,take,4.25).source,1.75)
+  assert.equal(scene(edit,take,4.5).source,4)
+  assert.throws(()=>ripple(edit,0,10.5))
+})
+
+test('camera follows recorded visibility and the correct source after trims',()=>{
+  const edit=newEdit(take)
+  edit.camera={x:1,y:-2,width:.4,circle:true,mirror:true}
+  assert.equal(scene(edit,take,0).camera.x,.6)
+  assert.equal(scene(edit,take,2).camera,null)
+  ripple(edit,1,5)
+  assert.equal(scene(edit,take,1).camera.mirror,true)
+  edit.video[1].hideCamera=true
+  assert.equal(scene(edit,take,1).camera,null)
+})
+
+test('audio edits operate on source offsets independent of video',()=>{
+  const edit=newEdit(take)
+  splitTrack(edit.audio,2)
+  trim(edit.audio[1],'left',1,10)
+  assert.equal(edit.audio[1].offset,3)
+  assert.equal(edit.audio[1].start,3)
+  trim(edit.audio[1],'right',-4,10)
+  trim(edit.audio[1],'move',2,10)
+  assert.equal(edit.audio[1].start,5)
+  assert.equal(edit.audio[1].length,3)
+  assert.equal(duration(edit),10)
+  assert.deepEqual(visitMarkers(edit),take.markers)
+})
+
+test('detaching an insert preserves one audible source when narration is muted',()=>{
+  const edit=newEdit(take)
+  ripple(edit,4,4,insert())
+  edit.mute=true
+  const c=edit.video[1]
+  assert.equal(audioParts(edit).length,1)
+  const track=detachAudio(edit,c)
+  assert.equal(c.audio,false)
+  assert.equal(audioParts(edit).length,1)
+  assert.equal(audioParts(edit)[0].volume,.6)
+  track.fade=.4
+  assert(Math.abs(fadeAt(track,4.2)-.5)<1e-6)
+  assert.equal(fadeAt(track,5),1)
+  assert.equal(fadeAt(track,6),0)
+  assert.throws(()=>detachAudio(edit,c))
+})
+
+test('transitions stay within the outgoing clip and legacy cuts reopen',()=>{
+  const edit=newEdit(take)
+  edit.transition='dissolve'
+  edit.seconds=1
+  assert.equal(scene(edit,take,3).mix,0)
+  assert.equal(scene(edit,take,3.5).mix,.5)
+  assert.equal(scene(edit,take,4).clip.slide,2)
+  const old={...take,layers:undefined,cuts:[[4,6]]}
+  const timeline=newEdit(old)
+  assert.equal(duration(timeline),8)
+  assert.equal(scene(timeline,old,1).camera,null)
+  assert.deepEqual(visitMarkers(timeline),[{slide:1,time:0}])
+})
+
+test('overlay dimensions and lanes remain valid for portrait and landscape clips',()=>{
+  for (const aspect of [.3,1,16/9,3]) {
+    const box=overlayBox({aspect,x:.95,y:-1,width:1})
+    assert(box.y===0 && box.x>=0 && box.x+box.width<=1 && box.height<=1)
+    assert(Math.abs(box.width*16/(box.height*9)-aspect)<1e-6)
+  }
+  const {count,rows}=laneRows([{id:'a',start:0,length:2},{id:'b',start:1,length:4},{id:'c',start:2,length:1}])
+  assert.equal(count,2)
+  assert.equal(rows.get('a'),rows.get('c'))
+})
+
+test('silencing an interval preserves picture timing and splits overlapping audio',()=>{
+  const edit=newEdit(take)
+  edit.audio.push({...insert(),start:1})
+  silence(edit,1.25,2)
+  assert.equal(edit.audio.filter(c=>!c.gain).length,2)
+  assert.equal(audioParts(edit).length,4)
+  assert.equal(duration(edit),10)
+  assert.deepEqual(visitMarkers(edit),take.markers)
+})

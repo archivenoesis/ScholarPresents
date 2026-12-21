@@ -1,0 +1,44 @@
+name: Windows
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:app
+      - run: npm run build
+      - run: node tests/packaged.cjs
+      - name: Install and launch on the disposable Windows runner
+        shell: pwsh
+        run: |
+          $installer = Get-Item 'dist/ScholarPresents Setup *.exe'
+          $destination = Join-Path $env:RUNNER_TEMP 'ScholarPresents'
+          $result = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru -WindowStyle Hidden
+          if ($result.ExitCode -ne 0) { throw "Installer exited with $($result.ExitCode)" }
+          node tests/packaged.cjs "$destination/ScholarPresents.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Installed smoke test failed." }
+          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          Copy-Item -LiteralPath $installer.FullName -Destination 'dist/ScholarPresents-Setup-x64.exe'
+          "$hash  ScholarPresents-Setup-x64.exe" | Set-Content 'dist/SHA256SUMS.txt' -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScholarPresents-Windows-x64
+          path: |
+            dist/ScholarPresents-Setup-x64.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error

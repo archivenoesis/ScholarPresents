@@ -1,0 +1,279 @@
+const { app, BrowserWindow, session, ipcMain, dialog, protocol, net, shell } = require('electron')
+const { randomUUID,createHash } = require('node:crypto')
+const { pathToFileURL } = require('node:url')
+const path = require('node:path')
+const fs = require('node:fs/promises')
+const { createReadStream } = require('node:fs')
+const { Readable } = require('node:stream')
+const { readDeck, wordText } = require('./convert.cjs')
+
+const root = path.resolve(__dirname, '..')
+const origin = 'studio://local'
+const page = origin + '/ui/index.html'
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'studio', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+}])
+
+let window, folder, active, sink
+const validId = id => typeof id === 'string' && /^take-[0-9T_-]+[a-f0-9]{8}$/.test(id)
+const videoPath = id => path.join(folder, id + '.webm')
+const dataPath = id => path.join(folder, id + '.scholar.json')
+const assets = id => path.join(folder, id + '.assets')
+const assetTypes = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp',
+  webm:'video/webm', mp4:'video/mp4', mov:'video/quicktime', m4v:'video/mp4' }
+
+async function serve(request) {
+  const url = new URL(request.url)
+  const file = decodeURIComponent(url.pathname).slice(1)
+  const missing = () => new Response(null, { status: 404 })
+  if (url.host !== 'local' || /[\\:\0]/.test(file) || file.split('/').includes('..')) return missing()
+  if (/^(ui|shared|vendor)\//.test(file)) {
+    return net.fetch(pathToFileURL(path.join(root, file)).href)
+  }
+  if (!active) return missing()
+  let source = videoPath(active.id), mime = 'video/webm'
+  if (file !== 'video/' + active.id) {
+    const [group,id,name,extra] = file.split('/')
+    if (group !== 'assets' || id !== active.id || !name || extra !== undefined ||
+        !/^(?:slide-\d+\.png|camera\.webm|[a-f\d-]{36}(?:\.cam)?\.[a-z0-9]+)$/.test(name)) return missing()
+    mime = assetTypes[path.extname(name).slice(1)]
+    if (!mime) return missing()
+    source = path.join(assets(id),name)
+  }
+  const { size } = await fs.stat(source)
+  const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range') || '')
+  const start = range ? Number(range[1]) : 0
+  const end = Math.min(size - 1, Number(range?.[2] || size - 1))
+  if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } })
+  const headers = {
+    'Content-Type': mime, 'Content-Length': String(end - start + 1),
+    'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store'
+  }
+  if (range) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size
+  const stream = createReadStream(source, { start, end })
+  request.signal.addEventListener('abort', () => stream.destroy(), {once:true})
+  return new Response(Readable.toWeb(stream), { status: range ? 206 : 200, headers })
+}
+
+async function saveProject(data) {
+  const file = dataPath(data.id)
+  const temp = file + '.' + randomUUID()
+  await fs.writeFile(temp, JSON.stringify(data, null, 2), { flag: 'wx' })
+  await fs.rename(temp, file)
+}
+
+async function project(id) {
+  if (!validId(id)) throw Error('Invalid recording.')
+  const data = JSON.parse(await fs.readFile(dataPath(id), 'utf8'))
+  await fs.access(videoPath(id))
+  if (data.id !== id || !Array.isArray(data.markers) || !Array.isArray(data.cuts)) throw Error('Invalid project.')
+  return data
+}
+
+async function openSink(file, take) {
+  if (sink) throw Error('A file is already being written.')
+  const temp = file + '.' + randomUUID() + '.part'
+  const handle = await fs.open(temp, 'wx')
+  sink = { file, temp, handle, take }
+}
+
+async function abort() {
+  const previous = sink
+  sink = null
+  if (!previous) return
+  await previous.camera?.close()
+  if (previous.take?.uid) {
+    for (const ext of ['.cam.webm','.png']) await fs.unlink(path.join(assets(previous.take.id),previous.take.uid+ext)).catch(()=>{})
+  }
+  if (previous.newAssets) await fs.rm(assets(previous.take.id), {recursive:true,force:true}).catch(()=>{})
+  await previous.handle.close()
+  await fs.unlink(previous.temp).catch(() => {})
+}
+
+const actions = {
+  async openScript() {
+    const extensions=['pdf','doc','docx','txt','md','markdown']
+    const {filePaths}=await dialog.showOpenDialog(window,{title:'Choose a slide script',properties:['openFile'],filters:[{name:'Presentation scripts',extensions}]})
+    const file=filePaths[0]
+    if(!file) return
+    const ext=path.extname(file).slice(1).toLowerCase()
+    if(!extensions.includes(ext)) throw Error('Choose a PDF, Word, text or Markdown script.')
+    if((await fs.stat(file)).size>32*1024*1024) throw Error('Use a script smaller than 32 MB.')
+    const bytes=ext==='doc'?await wordText(file):await fs.readFile(file)
+    return {name:path.basename(file),ext,bytes}
+  },
+  async template(ext) {
+    if(!['docx','txt','pdf','md'].includes(ext)) throw Error('Unknown script template.')
+    const name='Slide script.'+ext
+    const {filePath}=await dialog.showSaveDialog(window,{title:'Save script template',defaultPath:name,filters:[{name:'Script template',extensions:[ext]}]})
+    if(!filePath) return false
+    if(path.extname(filePath).toLowerCase()!=='.'+ext) throw Error('Keep the template file extension.')
+    await fs.copyFile(path.join(root,'vendor',name),filePath)
+    return true
+  },
+  async openDeck() {
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: 'Open presentation', properties: ['openFile'],
+      filters: [{ name: 'Presentations', extensions: ['pdf','ppt','pptx','html'] }]
+    })
+    if (filePaths[0]) {
+      const deck=await readDeck(filePaths[0])
+      deck.notesKey=createHash('sha256').update(path.resolve(filePaths[0]).toLowerCase()).digest('hex')
+      return deck
+    }
+  },
+  async recordings() {
+    const names = (await fs.readdir(folder)).filter(n => n.endsWith('.scholar.json')).sort().reverse()
+    const items = []
+    for (const name of names) {
+      try {
+        const { id, name: title, duration, created } = await project(name.slice(0, -13))
+        items.push({ id, name: title, duration, created })
+      } catch { /* Ignore unrelated or incomplete files. */ }
+    }
+    return items
+  },
+  async load(id) {
+    if (sink) throw Error('Finish the current recording or export first.')
+    active = await project(id)
+    return active
+  },
+  async begin(name,notesKey,parent) {
+    const created = new Date().toISOString()
+    if(parent) {
+      if(!active || parent!==active.id) throw Error('Reopen the project to record another clip.')
+      const uid=randomUUID()
+      await fs.mkdir(assets(parent),{recursive:true})
+      await openSink(path.join(assets(parent),uid+'.webm'),{id:parent,uid,created})
+      try {
+        sink.camera=await fs.open(path.join(assets(parent),uid+'.cam.webm'),'wx')
+      } catch(error) {await abort();throw error}
+      return
+    }
+    const id = 'take-' + created.replace(/[:.Z]/g, '') + '_' + randomUUID().slice(0, 8)
+    await openSink(videoPath(id), { id, name: String(name).slice(0, 255), notesKey, created, cuts: [] })
+    try {
+      await fs.mkdir(assets(id))
+      sink.newAssets = true
+      sink.camera = await fs.open(path.join(assets(id),'camera.webm'),'wx')
+    } catch (err) { await abort(); throw err }
+  },
+  async slide(number, data) {
+    if (!sink?.take || !Number.isInteger(number) || number<1 || number>500 || !(data instanceof Uint8Array)) throw Error('Invalid slide.')
+    await fs.writeFile(path.join(assets(sink.take.id),(sink.take.uid || 'slide-'+number)+'.png'),data,{flag:'wx'})
+  },
+  async importMedia(id, videoOnly) {
+    if (!active || active.id !== id || sink) throw Error('Open a recording to add media.')
+    const extensions = Object.keys(assetTypes).filter(ext => !videoOnly || assetTypes[ext].startsWith('video/'))
+    const { filePaths } = await dialog.showOpenDialog(window, { title:videoOnly ? 'Insert video' : 'Add overlay',
+      properties:['openFile'], filters:[{name: videoOnly ? 'Videos' : 'Images and videos', extensions}] })
+    if (!filePaths[0]) return
+    const ext = path.extname(filePaths[0]).slice(1).toLowerCase()
+    if (!extensions.includes(ext)) throw Error('Choose a supported media file.')
+    await fs.mkdir(assets(id),{recursive:true})
+    const file = randomUUID()+'.'+ext
+    await fs.copyFile(filePaths[0],path.join(assets(id),file))
+    return { file, name:path.basename(filePaths[0]), type:assetTypes[ext].split('/')[0] }
+  },
+  async write(position, data, camera = false) {
+    if (!sink || !Number.isSafeInteger(position) || position < 0 || !(data instanceof Uint8Array)) throw Error('Invalid video data.')
+    const handle = camera ? sink.camera : sink.handle
+    let offset = 0
+    while (offset < data.length) {
+      const { bytesWritten } = await handle.write(data, offset, data.length - offset, position + offset)
+      if (!bytesWritten) throw Error('No space to write video.')
+      offset += bytesWritten
+    }
+  },
+  async finish(duration, markers, copyOriginal = false, layers = null) {
+    const { file, temp, handle, take } = sink
+    await sink.camera?.close()
+    await handle.close()
+    if (!take && copyOriginal && !active.cuts.length) await fs.copyFile(videoPath(active.id), temp)
+    await fs.rename(temp, file)
+    sink = null
+    if(take?.uid) return {uid:take.uid, created:take.created, duration, layers}
+    if (take) {
+      active = { ...take, duration, markers, layers }
+      await saveProject(active)
+      return active
+    }
+    let sidecar = file.slice(0, -5) + '.markers.json'
+    const content = JSON.stringify({ duration, markers }, null, 2)
+    try { await fs.writeFile(sidecar, content, { flag: 'wx' }) }
+    catch (error) {
+      if (error.code !== 'EEXIST') throw error
+      sidecar = file.slice(0, -5) + '-' + Date.now() + '.markers.json'
+      await fs.writeFile(sidecar, content, { flag: 'wx' })
+    }
+    return { video: path.basename(file), markers: path.basename(sidecar) }
+  },
+  abort,
+  async updateEdit(id, edit, versions) {
+    if (active?.id !== id) throw Error('Open the recording to edit it.')
+    const data = { ...active, edit, versions }
+    await saveProject(data)
+    active = data
+  },
+  async discardVersion(id,uid) {
+    if(active?.id!==id || !/^[a-f0-9-]{36}$/.test(uid) || !validId(id)) throw Error('Invalid take.')
+    if(JSON.stringify(active).includes(uid)) throw Error('This recording is still in use.')
+    for (const ext of ['.webm','.cam.webm','.png']) {
+      await fs.unlink(path.join(assets(id),uid+ext)).catch(err=>{if(err.code!=='ENOENT') throw err})
+    }
+  },
+  async beginExport() {
+    if (!active) throw Error('Open a recording first.')
+    const { filePath } = await dialog.showSaveDialog(window, {
+      title: 'Export WebM video', defaultPath: path.join(app.getPath('videos'), 'Presentation.webm'),
+      filters: [{ name: 'WebM video', extensions: ['webm'] }]
+    })
+    if (!filePath) return false
+    if (path.extname(filePath).toLowerCase() !== '.webm') throw Error('Choose a .webm filename.')
+    if (/^take-/i.test(path.relative(folder,filePath))) {
+      throw Error('Use a different name to protect the original recording.')
+    }
+    await openSink(filePath)
+    return true
+  },
+  async reveal() { await shell.openPath(folder) }
+}
+
+app.whenReady().then(async () => {
+  folder = path.join(app.getPath('videos'), 'ScholarPresents')
+  await fs.mkdir(folder, { recursive: true })
+  protocol.handle('studio', serve)
+  const ses = session.defaultSession
+  ses.setPermissionCheckHandler((wc, type, requesting) =>
+    wc === window?.webContents && type === 'media' && [origin, origin + '/', page].includes(requesting))
+  ses.setPermissionRequestHandler((wc, type, respond) =>
+    respond(wc === window?.webContents && wc.getURL() === page && type === 'media'))
+  ses.webRequest.onBeforeRequest({ urls: ['http://*/*','https://*/*','ws://*/*','wss://*/*'] },
+    (_, respond) => respond({ cancel: true }))
+  for (const [name, fn] of Object.entries(actions)) {
+    ipcMain.handle(name, (event, ...args) => {
+      if (event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Unknown frame.')
+      return fn(...args)
+    })
+  }
+  window = new BrowserWindow({
+    width: 1400, height: 920, minWidth: 960, minHeight: 650,
+    title: 'ScholarPresents', autoHideMenuBar: true, backgroundColor: '#f6f7fb',
+    icon: path.join(root, 'vendor/icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'), sandbox: true,
+      nodeIntegration: false, contextIsolation: true, backgroundThrottling: false
+    }
+  })
+  window.removeMenu()
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', event => event.preventDefault())
+  window.on('close', event => {
+    if (!sink) return
+    event.preventDefault()
+    dialog.showMessageBox(window, { message: 'Please stop recording or finish the export before closing.' })
+  })
+  window.webContents.on('render-process-gone', () => { sink = null; app.quit() })
+  await window.loadURL(page)
+})
+app.on('window-all-closed', () => app.quit())

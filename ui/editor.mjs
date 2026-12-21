@@ -1,0 +1,852 @@
+import { $, label, during, notify, problem } from './common.mjs'
+import { timecode, clamp, cameraBox, shapes, shapeOf } from '/shared/model.mjs'
+import { key, newEdit, endOf, contains, scene, ripple, splitTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence } from '/shared/timeline.mjs'
+import { exportTake, inspectMedia } from './media.mjs'
+import { shutDown } from './devices.mjs'
+import { openDeck } from './decks.mjs'
+import { layerData,slotOf,slideFile,isVoice,originalOf,useVersion,references } from '/shared/versions.mjs'
+import { Preview } from './preview.mjs'
+import { notesFor } from './notes.mjs'
+
+const fmt=t=>timecode(t,true)
+const tracks=['video','camera','overlays','audio']
+const current=()=>scene(edit,take,preview.time)
+const selected=()=>track==='camera' ? null : edit[track].find(c=>c.id===selectedId)
+const pct=t=>t/preview.length*100+'%'
+let take, edit, preview, history, track='video', selectedId, scope='all'
+let lastIndex=-1, playing=false, first=null,last=null, saveQueue=Promise.resolve(), revision=0
+let drag, before, zoom=1, timelineWidth=1
+const create=(tag,cls,text)=>{
+  const el=document.createElement(tag)
+  if(cls) el.className=cls
+  if(text!=null) el.textContent=text
+  return el
+}
+
+function mode(editing) {
+  $('studio').hidden=editing
+  $('editor').hidden=!editing
+  $('studioTab').classList.toggle('chosen',!editing)
+  $('editorTab').classList.toggle('chosen',editing)
+  $('open').hidden=editing
+  $('export').hidden=$('exportQuality').hidden=!editing
+  if(editing) {
+    shutDown()
+    if (preview) {preview.request();notesFor(take.notesKey || take.id,current().clip.slide)}
+  } else {
+    preview?.pause()
+    notesFor($('deckName').dataset.key,Number($('position').textContent.split(' ')[1])||1)
+  }
+}
+export function showStudio(){mode(false)}
+$('studioTab').onclick=showStudio
+$('editorTab').onclick=()=>mode(true)
+
+function save() {
+  const rev=++revision, id=take.id
+  const snapshot=structuredClone({...history,current:edit})
+  const versions=structuredClone(take.versions)
+  $('saveState').textContent='Saving…'
+  saveQueue=saveQueue.then(async()=>{
+    await studio.updateEdit(id,snapshot,versions)
+    if(rev===revision) label('saveState','Check','Saved locally')
+  }).catch(error=>{
+    $('saveState').textContent='Save failed'
+    problem(error)
+  })
+}
+
+function restoreCursor() {
+  if(track==='camera') return
+  if(!selected()) selectedId=edit[track].find(c=>contains(c,preview.time))?.id ?? edit[track][0]?.id
+}
+function commit(prior) {
+  if(!prior || JSON.stringify(prior)===JSON.stringify(edit)) { preview.change(edit);return }
+  history={past:[...history.past.slice(-29),prior],future:[]}
+  edit.changed=true
+  save()
+  refresh()
+}
+function mutate(fn) {
+  preview.pause()
+  const original=structuredClone(edit)
+  try { fn() } catch(error) { edit=original;notify(error.message);return }
+  commit(original)
+}
+function beginGesture() {
+  preview.pause()
+  before??=structuredClone(edit)
+}
+function finishGesture() {
+  const saved=before
+  before=null
+  commit(saved)
+}
+function undo(redo=false) {
+  const from=redo?'future':'past', to=redo?'past':'future'
+  if(!history[from].length) return
+  preview.pause()
+  const entry=history[from].at(-1)
+  history={[from]:history[from].slice(0,-1),[to]:[...history[to],edit]}
+  edit=structuredClone(entry)
+  first=last=null
+  save(); refresh()
+}
+$('undo').onclick=()=>undo()
+$('redo').onclick=()=>undo(true)
+
+export function showEditor(project) {
+  preview?.close()
+  take=project
+  $('exportQuality').value=project.layers?.height || 720
+  history=project.edit ? {past:project.edit.past,future:project.edit.future} :
+    {past:project.cuts.map((_,i)=>newEdit(project,project.cuts.slice(0,i))).slice(-30),future:[]}
+  edit=project.edit?.current ?? newEdit(take)
+  preview=new Preview(project,update)
+  preview.change(edit)
+  mode(true)
+  first=last=before=drag=null
+  scope='all';track='video';selectedId=edit.video[0].id
+  zoom=1;$('zoom').value=1;$('scroll').scrollLeft=0
+  $('editorTab').disabled=false
+  $('editorTab').title='Edit recording'
+  $('takeName').textContent=project.name
+  label('saveState','Check','Saved locally')
+  refresh()
+}
+
+function refresh() {
+  preview.change(edit)
+  lastIndex=-1
+  restoreCursor()
+  $('undo').disabled=!history.past.length
+  $('redo').disabled=!history.future.length
+  $('remaining').textContent='Export length  '+fmt(preview.length)
+  renderMarkers()
+  renderTimeline()
+  inspector()
+  update(current())
+}
+
+function seek(t,follow=true) {
+  preview.seek(t)
+  if(follow && (track==='video' || track==='audio')) {
+    const target=edit[track].find(c=>contains(c,preview.time))
+    if(target && target.id!==selectedId) select(track,target.id)
+  }
+  update(current())
+}
+export function playPause() {
+  if(!preview) return
+  if(preview.running) {preview.pause();seek(preview.time)}
+  else preview.play()
+}
+$('play').onclick=playPause
+$('back').onclick=()=>seek(preview.time-1/24)
+$('forward').onclick=()=>seek(preview.time+1/24)
+
+function update(s) {
+  if(playing!==preview.running) {
+    playing=preview.running
+    label('play',playing?'Pause':'Play')
+  }
+  if(lastIndex!==s.index) {
+    $('markers').children[lastIndex]?.classList.remove('chosen')
+    const row=$('markers').children[s.index]
+    row?.classList.add('chosen')
+    if(playing) row?.scrollIntoView({block:'nearest'})
+    lastIndex=s.index
+    if(!$('editor').hidden) notesFor(take.notesKey || take.id,s.clip.slide)
+    if(track==='camera' && !drag && !before) inspector()
+  }
+  const text=fmt(preview.time)
+  if($('playhead').dataset.time!==text || $('playhead').dataset.total!==String(preview.length)) {
+    $('playhead').dataset.time=text
+    $('playhead').dataset.total=preview.length
+    $('playhead').replaceChildren(text,create('span','', ' / '+fmt(preview.length)))
+  }
+  const x=timelineWidth*preview.time/preview.length
+  $('needle').style.transform='translateX('+Math.min(x,timelineWidth-2)+'px)'
+  const scroller=$('scroll')
+  if(playing && (x>scroller.scrollLeft+scroller.clientWidth || x<scroller.scrollLeft)) scroller.scrollLeft=Math.max(0,x-60)
+  const layer=track==='overlays' && selected()
+  const box=track==='camera'?s.camera:layer&&contains(layer,s.t)?overlayBox(layer):null
+  $('transformBox').hidden=!box || playing
+  if(box && !playing) Object.assign($('transformBox').style,{
+    left:box.x*100+'%',top:box.y*100+'%',width:box.width*100+'%',height:box.height*100+'%'
+  })
+}
+
+function select(which,id) {
+  track=which
+  selectedId=which==='camera' ? 'camera-'+current().clip.id :
+    id || edit[which].find(c=>contains(c,preview.time))?.id || edit[which][0]?.id
+  highlight()
+  inspector()
+  update(current())
+}
+function highlight() {
+  for(const name of tracks) {
+    $(name+'Tab').classList.toggle('chosen',track===name)
+    document.querySelector('[data-track="'+name+'"]').classList.toggle('chosen',name===track)
+  }
+  document.querySelectorAll('.clip').forEach(node=>node.classList.toggle('selected',node.dataset.key===selectedId))
+  $('remove').disabled=!selected() || track==='camera' || (track==='video' && edit.video.length===1)
+  $('split').disabled=track==='camera' || !selected()
+}
+for(const which of tracks) {
+  $(which+'Tab').onclick=()=>select(which)
+  document.querySelector('[data-track="'+which+'"]').onclick=()=>select(which)
+}
+
+function renderMarkers() {
+  const list=$('markers')
+  list.replaceChildren()
+  $('visits').textContent=edit.video.filter(c=>c.slide).length
+  for(const clip of edit.video) {
+    const row=create('button','marker')
+    if(clip.slide && layerData(take,clip)) {
+      const img=create('img')
+      img.loading='lazy';img.decoding='async'
+      img.src=assetUrl(take.id,slideFile(clip))
+      row.append(img)
+    } else {
+      const poster=create('div','poster')
+      poster.append(lucide.createElement(lucide.icons.Film))
+      row.append(poster)
+    }
+    const info=create('div')
+    info.append(create('strong','',clip.slide?'Slide '+clip.slide:clip.name),create('span','',fmt(clip.start)))
+    row.append(info)
+    row.onclick=()=>{
+      seek(clip.start,false)
+      select('video',clip.id)
+      $('scroll').scrollLeft=timelineWidth*clip.start/preview.length-$('scroll').clientWidth/3
+    }
+    list.append(row)
+  }
+}
+
+function showRange() {
+  const valid=first!=null && last!=null && last-first>=.04
+  $('cut').disabled=!valid
+  $('in').classList.toggle('chosen',first!=null)
+  $('out').classList.toggle('chosen',last!=null)
+  $('selection').hidden=!valid
+  $('clear').hidden=first==null && last==null
+  if(valid) Object.assign($('selection').style,{left:pct(first),width:pct(last-first)})
+  $('instruction').textContent=$('clear').hidden ?
+    'Drag the ruler to scrub. Drag clip edges to trim. Video trims close the gap on every track.' :
+    'Range   '+(first==null?'…':fmt(first))+'  –  '+(last==null?'…':fmt(last))+(valid?'   ·   Cut removes this time from all tracks.':'')
+}
+$('in').onclick=()=>{preview.pause();first=preview.time;showRange()}
+$('out').onclick=()=>{preview.pause();last=preview.time;showRange()}
+$('clear').onclick=()=>{first=last=null;showRange()}
+function cut(a,b) {
+  mutate(()=>{ripple(edit,a,b);preview.time=a;first=last=null})
+}
+$('cut').onclick=()=>cut(first,last)
+$('remove').onclick=()=>{
+  const c=selected()
+  if(!c) return
+  if(track==='video') return cut(c.start,endOf(c))
+  mutate(()=>{edit[track]=edit[track].filter(item=>item.id!==selectedId)})
+}
+$('split').onclick=()=>mutate(()=>{
+  const i=edit[track].findIndex(c=>c.id===selectedId)
+  const parts=[edit[track][i]]
+  if(!splitTrack(parts,preview.time)) throw Error('Place the playhead inside the selected clip to split it.')
+  edit[track].splice(i,1,...parts)
+  selectedId=parts[1].id
+})
+function waveform(node,c) {
+  const canvas=create('canvas')
+  const peaks=c.version?Object.values(take.versions||{}).flatMap(group=>group.items).find(v=>v.uid===c.version)?.layers?.peaks:take.layers?.peaks
+  if(!peaks) {node.append(create('b','','Narration'));return}
+  const w=canvas.width=Math.min(4096,Math.max(2,Math.ceil(timelineWidth*c.length/preview.length)))
+  canvas.height=54
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle='#238a76'
+  for(let x=0;x<w;x+=3) {
+    const t=x/w*c.length
+    let level=0
+    for(let i=Math.floor((t+c.offset)*20);i<Math.ceil((t+c.offset+3/w*c.length)*20);i++) level=Math.max(level,peaks[i]||0)
+    const h=Math.max(2,Math.round(51*Math.sqrt(level/128)*c.gain*edit.volume))
+    ctx.fillRect(x,(54-h)/2,2,h)
+  }
+  node.append(canvas)
+}
+function block(which,c,title) {
+  const node=create('div','clip')
+  node.style.left=pct(c.start)
+  node.style.width=pct(c.length)
+  node.dataset.track=which
+  node.dataset.key=c.id
+  node.title=title+'  ·  '+fmt(c.start)+' – '+fmt(endOf(c))
+  if(which==='video') {
+    if(!c.slide) node.classList.add('insert')
+    else if(layerData(take,c) && c.length/preview.length*timelineWidth>105) {
+      const img=create('img');img.loading='lazy';img.src=assetUrl(take.id,slideFile(c))
+      node.append(img)
+    }
+  }
+  if(which==='audio' && isVoice(c)) waveform(node,c)
+  else node.append(create('b','',title))
+  if(which!=='camera' && c.length/preview.length*timelineWidth>22) node.append(create('i','trim left'),create('i','trim right'))
+  if(which==='audio' && !isVoice(c)) node.classList.add('external')
+  if(which==='audio' && (!c.gain || (isVoice(c) && (edit.mute || !edit.volume)))) node.classList.add('muted')
+  $(which+'Lane').append(node)
+  return node
+}
+function renderTimeline() {
+  const total=preview.length
+  $('timeline').style.width=zoom*100+'%'
+  timelineWidth=$('timeline').clientWidth
+  for(const name of tracks) $(name+'Lane').replaceChildren()
+  $('ruler').replaceChildren()
+  const n=Math.max(1,Math.floor(timelineWidth/95))
+  for(let i=0;i<n;i++) {
+    const stamp=create('span','',fmt(i*total/n))
+    stamp.style.left=i/n*100+'%'
+    $('ruler').append(stamp)
+  }
+  $('cameraLane').dataset.empty=take.layers?'No camera footage':'Camera merged in original'
+  $('overlaysLane').dataset.empty='Add an image or video overlay'
+  $('audioLane').dataset.empty='No narration'
+  for(const [i,c] of edit.video.entries()) {
+    const node=block('video',c,c.slide?'Slide '+c.slide:c.name)
+    const following=edit.video[i+1]
+    if(following && (c.transition??edit.transition)!=='none') {
+      const blend=create('span','transition')
+      blend.style.width=Math.min(80,(c.seconds??edit.seconds)/c.length*100)+'%'
+      node.append(blend)
+    }
+    if(following) {
+      const join=create('button','join')
+      join.style.left=pct(endOf(c))
+      join.title='Transition between clips '+(i+1)+' and '+(i+2)
+      join.setAttribute('aria-label',join.title)
+      join.classList.toggle('applied',(c.transition??edit.transition)!=='none')
+      join.append(lucide.createElement(lucide.icons.ArrowRightLeft))
+      join.onpointerdown=e=>e.stopPropagation()
+      join.onclick=()=>pickJoin(join,c,i)
+      $('videoLane').append(join)
+    }
+    if(!c.slide) continue
+    const states=layerData(take,c)?.camera || []
+    let firstOn=null
+    for(let j=indexAt(states,c.offset,'time');j<states.length && states[j].time<c.offset+c.length;j++) {
+      const from=Math.max(c.offset,states[j].time), to=Math.min(c.offset+c.length,states[j+1]?.time??(c.offset+c.length))
+      if(!states[j].visible || from>=to) continue
+      firstOn??=from
+      if(!states[j+1]?.visible || to>=c.offset+c.length) {
+        const strip=block('camera',{...c,start:c.start+firstOn-c.offset,length:to-firstOn},'Camera')
+        strip.dataset.key='camera-'+c.id
+        strip.classList.toggle('muted',c.hideCamera ?? edit.hideCamera)
+        firstOn=null
+      }
+    }
+  }
+  for(const group of ['overlays','audio']) {
+    const {rows,count}=laneRows(edit[group])
+    document.querySelector('.tracks').style.setProperty('--'+group+'-rows',Math.min(2,count))
+    for(const c of edit[group]) {
+      const node=block(group,c,c.name || 'Narration')
+      node.style.setProperty('--rows',count)
+      node.style.setProperty('--row',rows.get(c.id))
+    }
+  }
+  showRange()
+  highlight()
+}
+new ResizeObserver(()=>{
+  if(preview && !$('editor').hidden) { renderTimeline();update(current()) }
+}).observe($('scroll'))
+function changeZoom(value) {
+  zoom=clamp(value,1,16); $('zoom').value=zoom
+  renderTimeline()
+  $('scroll').scrollLeft=preview.time/preview.length*timelineWidth-$('scroll').clientWidth/2
+  update(current())
+}
+$('zoom').oninput=()=>changeZoom(+$('zoom').value)
+$('minus').onclick=()=>changeZoom(zoom/2)
+$('plus').onclick=()=>changeZoom(zoom*2)
+$('fit').onclick=()=>changeZoom(1)
+
+function beginDrag(e,move,finish) {
+  const element=e.currentTarget
+  element.setPointerCapture(e.pointerId)
+  element.onpointermove=move
+  element.onlostpointercapture=()=>{
+    element.onpointermove=element.onlostpointercapture=null
+    finish()
+  }
+  e.preventDefault()
+}
+$('timeline').onpointerdown=e=>{
+  if(e.button!==0) return
+  const bounds=$('timeline').getBoundingClientRect()
+  const at=x=>clamp((x-bounds.left)/bounds.width,0,1)*preview.length
+  const node=e.target.closest('.clip')
+  const kind=node?.dataset.track
+  const t=at(e.clientX)
+  if(!node || e.target.closest('#ruler')) {
+    seek(t,false)
+    beginDrag(e,ev=>seek(at(ev.clientX),false),()=>seek(preview.time))
+    return
+  }
+  const edge=e.target.classList.contains('trim')?(e.target.classList.contains('left')?'left':'right'):'move'
+  if(kind==='video' && edge!=='move') {
+    const shot=edit.video.find(c=>c.id===node.dataset.key)
+    const left=edge==='left'
+    const anchor=left ? shot.start : endOf(shot)
+    const prior=[first,last]
+    let limit=anchor
+    preview.pause()
+    beginDrag(e,ev=>{
+      const delta=at(ev.clientX)-t
+      limit=left ? clamp(anchor+delta,shot.start,endOf(shot)-.05) : clamp(anchor+delta,shot.start+.05,endOf(shot))
+      first=Math.min(anchor,limit);last=Math.max(anchor,limit)
+      preview.seek(limit)
+      showRange()
+    },()=>{
+      if(Math.abs(limit-anchor)>.04) cut(first,last)
+      else { [first,last]=prior; showRange() }
+    })
+    return
+  }
+  if(kind==='camera' || kind==='video') {
+    seek(t,false); select(kind,node.dataset.key)
+    return
+  }
+  seek(t,false)
+  select(kind,node.dataset.key)
+  const clip=selected(), original={...clip}
+  beginDrag(e,ev=>{
+    if(Math.abs(e.clientX-ev.clientX)<2 && !before) return
+    beginGesture()
+    Object.assign(clip,original)
+    trim(clip,edge,at(ev.clientX)-t,preview.length)
+    if(kind==='audio') {
+      // Narration clips can slide into gaps but must not cross each other.
+      const list=edit.audio.filter(c=>isVoice(clip)?isVoice(c):c.file===clip.file), i=list.indexOf(clip)
+      const min=i===0?0:endOf(list[i-1]),max=list[i+1]?.start??preview.length
+      if(edge==='move') clip.start=clamp(clip.start,min,max-clip.length)
+      if(edge==='left' && clip.start<min) trim(clip,'left',min-clip.start,preview.length)
+      if(edge==='right') clip.length=Math.min(clip.length,max-clip.start)
+    }
+    node.style.left=pct(clip.start);node.style.width=pct(clip.length)
+    if(kind==='audio') preview.change(edit)
+    preview.seek(edge==='right'?endOf(clip)-.015:clip.start)
+  },finishGesture)
+}
+
+function cameraTarget() {return scope==='all'?edit:current().clip}
+function positionLayer(pose) {
+  if(track==='camera') {
+    const target=cameraTarget()
+    if(scope==='all') for(const c of edit.video) delete c.camera
+    target.camera={...cameraBox(pose,shapeOf(pose)),shape:shapeOf(pose),circle:shapeOf(pose)==='circle',mirror:pose.mirror}
+  } else if(selected()) Object.assign(selected(),overlayBox(pose))
+  preview.request()
+}
+function dragBox(e) {
+  const original=track==='camera'?current().camera:{...selected()}
+  if(!original) return
+  const bounds=$('player').getBoundingClientRect()
+  const sizing=$('resizeGrip').contains(e.target)
+  beginDrag(e,ev=>{
+    beginGesture()
+    const dx=(ev.clientX-e.clientX)/bounds.width,dy=(ev.clientY-e.clientY)/bounds.height
+    positionLayer(sizing ? {...original,width:original.width+dx} : {...original,x:original.x+dx,y:original.y+dy})
+    update(current())
+  },finishGesture)
+}
+$('transformBox').onpointerdown=dragBox
+$('player').onpointerdown=e=>{
+  if(preview.running) return playPause()
+  const s=current(), bounds=$('player').getBoundingClientRect()
+  const x=(e.clientX-bounds.left)/bounds.width, y=(e.clientY-bounds.top)/bounds.height
+  const hit=b=>b && x>=b.x && x<=b.x+b.width && y>=b.y && y<=b.y+b.height
+  const layer=s.layers.findLast(c=>hit(overlayBox(c)))
+  if(layer) select('overlays',layer.id)
+  else if(hit(s.camera)) select('camera')
+  else return select('video',s.clip.id)
+  dragBox(e)
+}
+
+
+// A slot identifies one timeline visit. Its archived sources live outside
+// the capped undo stack and survive reopening and subsequent replacements.
+function historyFor(c) {return take.versions?.[slotOf(c)]}
+function choices(c) {
+  return historyFor(c)?.items ?? [originalOf(edit,c)]
+}
+function recordAnother(append=false) {
+  const clip=selected()
+  preview.pause()
+  during('Loading the clean slide…',async()=>{
+    await saveQueue
+    let image
+    if(layerData(take,clip)) {
+      const source=new Image()
+      source.src=assetUrl(take.id,slideFile(clip))
+      await source.decode()
+      image=document.createElement('canvas')
+      image.width=source.naturalWidth;image.height=source.naturalHeight
+      image.getContext('2d').drawImage(source,0,0)
+    } else {
+      const file=await studio.openDeck()
+      if(!file) return
+      const deck=await openDeck(file)
+      try { image=await deck.slide(clip.slide,1920) } finally { await deck.close() }
+    }
+    const finish=item=>{
+      if(!item) return
+      mutate(()=>{
+        const original=originalOf(edit,clip)
+        const replacement=useVersion(edit,clip,item,append)
+        const slot=slotOf(replacement)
+        take.versions??={}
+        const group=take.versions[slot]??={items:append?[]:[original],counter:0}
+        item.number=++group.counter
+        group.items.push(item)
+        preview.time=replacement.start
+        selectedId=replacement.id
+        track='video'
+        first=last=null
+      })
+      notify(append?'Recording appended.':'New take selected. Your earlier recording is in Take history.')
+    }
+    window.dispatchEvent(new CustomEvent('record-clip',{detail:{take,clip,image,finish,append}}))
+  })
+}
+
+function showHistory() {
+  const clip=selected(),slot=slotOf(clip),list=$('historyList')
+  preview.pause()
+  $('historyTitle').textContent='Slide '+clip.slide+' takes'
+  list.replaceChildren()
+  for(const item of choices(clip)) {
+    const active=(clip.version||'original')===item.uid
+    const row=create('div','info takeRow')
+    const info=create('div','takeLabel')
+    const name=item.uid==='original'?'Original':'Take '+item.number
+    info.append(create('strong','',name),create('small','',fmt(item.duration)+' · '+new Date(item.created||take.created).toLocaleString()))
+    const use=create('button',active?'chosen':'outline',active?'In use':'Use take')
+    use.disabled=active
+    use.onclick=()=>{
+      $('takeHistory').close()
+      mutate(()=>{
+        useVersion(edit,clip,item)
+        preview.time=clip.start
+        first=last=null
+      })
+    }
+    const del=create('button','square','')
+    del.append(lucide.createElement(lucide.icons.Trash2))
+    del.disabled=active || references(edit,slot,item.uid)
+    del.title=del.disabled?'This source is in use':'Delete from history'
+    del.setAttribute('aria-label','Remove '+name)
+    del.onclick=()=>{
+      $('removeMessage').textContent=(item.uid==='original'?
+        'This removes the original from this slide’s history. The full original WebM is kept for other slides.':
+        'This permanently deletes the archived take, including its camera and narration.')+' Undo steps that refer to it will also be removed.'
+      $('confirmRemove').onclick=async()=>{
+        $('removeTake').close()
+        $('takeHistory').close()
+        const group=historyFor(clip)
+        const oldItems=group.items,oldHistory=history
+        group.items=group.items.filter(v=>v.uid!==item.uid)
+        const safe=snapshot=>!references(snapshot,slot,item.uid)
+        history={past:history.past.filter(safe),future:history.future.filter(safe)}
+        try {
+          await saveQueue
+          await studio.updateEdit(take.id,{...history,current:edit},take.versions)
+        } catch(error) {
+          group.items=oldItems
+          history=oldHistory
+          problem(error);return
+        }
+        if(item.uid!=='original') {
+          try {await studio.discardVersion(take.id,item.uid)} catch(error) { problem(error) }
+        }
+        refresh()
+      }
+      $('removeTake').showModal()
+    }
+    row.append(info,use,del)
+    list.append(row)
+  }
+  $('takeHistory').showModal()
+}
+$('historyClose').onclick=()=>$('takeHistory').close()
+$('keepTake').onclick=()=>$('removeTake').close()
+
+const effects=[['none','Cut'],['dissolve','Dissolve'],['wipe','Wipe'],['push','Push']]
+function pickJoin(anchor,clip,i) {
+  preview.pause()
+  const panel=$('joinPicker')
+  const pos=anchor.getBoundingClientRect()
+  let effect=clip.transition??edit.transition
+  const group=$('joinEffects')
+  group.replaceChildren()
+  const mark=()=>{for(const el of group.children) el.classList.toggle('chosen',el.dataset.effect===effect)}
+  for(const [type,name] of effects) {
+    const button=create('button','effect',name)
+    button.dataset.effect=type
+    button.onclick=()=>{effect=type;mark()}
+    group.append(button)
+  }
+  mark()
+  $('joinTitle').textContent='Transition · Clip '+(i+1)+' to '+(i+2)
+  $('joinTime').value=clip.seconds??edit.seconds
+  $('joinTime').oninput=()=>{ $('joinSeconds').textContent=$('joinTime').value+' s' }
+  $('joinTime').oninput()
+  const apply=play=>{
+    panel.close()
+    track='video';selectedId=clip.id
+    mutate(()=>{clip.transition=effect;clip.seconds=Number($('joinTime').value)})
+    if(play) {
+      preview.seek(Math.max(clip.start,endOf(clip)-clip.seconds-.25))
+      preview.play()
+    }
+  }
+  $('joinApply').onclick=()=>apply(false)
+  $('joinPreview').onclick=()=>apply(true)
+  $('joinClose').onclick=()=>panel.close()
+  panel.showModal()
+  panel.style.left=clamp(pos.left+pos.width/2-panel.offsetWidth/2,12,innerWidth-panel.offsetWidth-12)+'px'
+  panel.style.top=Math.max(15,pos.top-panel.offsetHeight-8)+'px'
+}
+
+function inspector() {
+  const panel=$('properties')
+  panel.replaceChildren()
+  const add=(tag,str)=>panel.append(create(tag,'',str))
+  const action=(text,run,id)=>{
+    const button=create('button','outline',text)
+    button.id=id; button.onclick=run; panel.append(button)
+  }
+  const range=(name,id,value,max,step,unit,apply,min=0)=>{
+    const label=create('label','',name)
+    const slider=create('input')
+    Object.assign(slider,{type:'range',min,max,step,value,id})
+    const out=create('output','',value+unit)
+    slider.oninput=()=>{
+      beginGesture()
+      out.textContent=slider.value+unit
+      apply(+slider.value)
+      preview.change(edit)
+    }
+    slider.onchange=finishGesture
+    label.append(out,slider);panel.append(label)
+  }
+  const check=(name,id,value,apply)=>{
+    const label=create('label')
+    const input=create('input')
+    Object.assign(input,{id,type:'checkbox',checked:!!value})
+    input.onchange=()=>mutate(()=>apply(input.checked))
+    label.append(input,name)
+    panel.append(label)
+  }
+  const choice=(name,id,values,currentValue,apply)=>{
+    const label=create('label','',name)
+    const input=create('select')
+    input.id=id
+    for(const [value,text] of values) input.add(new Option(text,value))
+    input.value=currentValue
+    input.onchange=()=>apply(input.value)
+    label.append(input);panel.append(label)
+  }
+  const gain=(name,c)=>range(name,'gain',Math.round(100*c.gain),100,1,'%',v=>selected().gain=v/100)
+  const separate=()=>action('Detach audio',()=>mutate(()=>{
+    const sound=detachAudio(edit,selected())
+    track='audio';selectedId=sound.id
+  }),'detach')
+  const fade=c=>range('Fade in & out','fade',c.fade||0,Math.min(2,Math.floor(c.length*10)/20),.05,' s',v=>selected().fade=v)
+  const c=selected()
+  if(track==='video') {
+    add('h3',c?.slide?'Slide '+c.slide:'Inserted video')
+    if(!c) return
+    add('p',(c.name?c.name+' · ':'')+fmt(c.start)+' – '+fmt(endOf(c)))
+    if(!c.slide) {
+      if(c.audio) gain('Video volume',c)
+      fade(c)
+      if(c.audio) separate()
+      add('p','Split this clip and delete a piece to trim the insert.')
+    } else {
+      action('Rerecord slide',()=>recordAnother(),'rerecord')
+      action('Record more',()=>recordAnother(true),'recordMore')
+      action('Take history ('+choices(c).length+')',showHistory,'historyButton')
+      $('recordMore').title='Record another clip of this slide and add it at the end'
+      if(!layerData(take,c)) add('p','Choose the original deck to record this slide again.')
+    }
+    if(edit.video.length<2) return
+    add('h4','Transition')
+    const group=create('div','effects')
+    for(const [type,name] of effects) {
+      const btn=create('button','effect',name)
+      btn.dataset.effect=type
+      btn.classList.toggle('chosen',(c.transition??edit.transition)===type)
+      btn.onclick=()=>mutate(()=>{
+        if(scope==='all') {
+          edit.transition=type
+          for(const shot of edit.video) delete shot.transition
+        } else selected().transition=type
+      })
+      group.append(btn)
+    }
+    panel.append(group)
+    range('Duration','duration',c.seconds??edit.seconds,1.5,.05,' s',v=>{
+      if(scope==='all') { edit.seconds=v;for(const shot of edit.video) delete shot.seconds }
+      else selected().seconds=v
+    },.1)
+    choice('Apply to','effectScope',[['all','All joins'],['one','End of this clip']],scope,v=>{scope=v;inspector()})
+    action('Preview transition',()=>{
+      const from=edit.video.find((shot,i)=>edit.video[i+1] && (scope==='all' || shot===c))
+      if(!from) return notify('Choose a clip with another clip after it.')
+      preview.seek(Math.max(from.start,endOf(from)-(from.seconds??edit.seconds)-.3))
+      preview.play()
+    },'testTransition')
+  } else if(track==='camera') {
+    add('h3','Camera')
+    if(!current().clip.slide) return add('p','Select a recorded slide to edit the camera.')
+    const layers=layerData(take,current().clip)
+    if(!layers) return add('p','The camera is part of this older recording. New recordings preserve the slide behind it.')
+    if(!layers.camera.some(e=>e.visible)) return add('p','The camera was off for this recording.')
+    choice('Apply to','cameraScope',[['all','Whole recording'],['one','This clip']],scope,v=>{scope=v;inspector()})
+    check('Hide camera','hideCamera',cameraTarget().hideCamera ?? edit.hideCamera,v=>{
+      cameraTarget().hideCamera=v
+      if(scope==='all') for(const shot of edit.video) delete shot.hideCamera
+    })
+    const pose=current().camera
+    if(!pose) return add('p','Choose a point with visible camera footage to change its position.')
+    range('Size','cameraSize',Math.round(pose.width*100),52,.5,'%',v=>positionLayer({...pose,width:v/100}),9.5)
+    choice('Shape','editShape',shapes,shapeOf(pose),
+      v=>mutate(()=>positionLayer({...pose,shape:v,circle:v==='circle'})))
+    check('Mirror camera','editMirror',pose.mirror,v=>positionLayer({...pose,mirror:v}))
+    action('Restore recorded position',()=>mutate(()=>{
+      delete cameraTarget().camera
+      if(scope==='all') for(const shot of edit.video) delete shot.camera
+    }),'resetCamera')
+    add('p','Drag the camera in the preview to move it. Drag the corner to resize.')
+  } else if(track==='audio') {
+    add('h3','Audio')
+    check('Mute narration','mute',edit.mute,v=>edit.mute=v)
+    range('Narration volume','volume',Math.round(edit.volume*100),100,1,'%',v=>edit.volume=v/100)
+    if(c) {
+      add('hr');add('h4','Selected audio clip')
+      add('p',c.name || 'Narration')
+      gain('Clip volume',c)
+      fade(c)
+      action('Silence selected range',()=>mutate(()=>{
+        if(first==null || last==null || last<=first) throw Error('Set the range start and end first.')
+        silence(edit,first,last)
+        first=last=null
+      }),'silence')
+      add('p','Split, trim or delete narration independently. Drag a clip into a gap to change its timing.')
+    }
+  } else {
+    add('h3','Overlay')
+    if(!c) {
+      add('p','Place a transparent logo, image or picture-in-picture video at the playhead.')
+      action('Add overlay',()=>$('addOverlay').click(),'firstOverlay')
+      return
+    }
+    choice('Layer','layerChoice',edit.overlays.map(layer=>[layer.id,layer.name]),c.id,v=>{
+      const item=edit.overlays.find(x=>x.id===v)
+      seek(item.start,false);select('overlays',item.id)
+    })
+    range('Size','overlaySize',Math.round(c.width*100),Math.min(100,Math.floor(c.aspect*9/16*100)),1,'%',v=>positionLayer({...c,width:v/100}),4)
+    range('Opacity','opacity',Math.round(c.opacity*100),100,1,'%',v=>selected().opacity=v/100)
+    if(c.audio) gain('Video volume',c)
+    fade(c)
+    if(c.audio) separate()
+    action('Bring to front',()=>mutate(()=>{const chosen=selected(); edit.overlays=edit.overlays.filter(o=>o!==chosen).concat(chosen)}),'front')
+    add('p','Drag the overlay in the preview. Drag its timeline clip or trim either end.')
+  }
+}
+
+function addMedia(insert,append=false) {
+  preview.pause()
+  during(insert?'Opening video…':'Opening overlay…',async()=>{
+    const media=await inspectMedia(take.id,insert)
+    if(!media) return
+    mutate(()=>{
+      const id=key()
+      const at=append?preview.length:preview.time
+      const item={...media,id,start:at,offset:0,length:media.limit,fade:0}
+      first=last=null
+      if(insert) {
+        ripple(edit,at,at,item)
+        preview.time=at
+        track='video'
+      } else {
+        const start=at>=preview.length-.04?0:at
+        const length=Math.min(media.type==='image'?5:media.limit,preview.length-start)
+        const layer={...item,start,length,x:.06,y:.09,width:.3,opacity:1}
+        Object.assign(layer,overlayBox(layer))
+        edit.overlays.push(layer)
+        preview.time=start
+        track='overlays'
+      }
+      selectedId=id
+    })
+  })
+}
+$('addOverlay').onclick=()=>addMedia(false)
+$('insertVideo').onclick=()=>addMedia(true)
+$('appendVideo').onclick=()=>addMedia(true,true)
+
+document.addEventListener('keydown',e=>{
+  if($('editor').hidden || document.querySelector('dialog[open]') || e.target.matches('input,select,textarea')) return
+  if(e.ctrlKey || e.metaKey) {
+    if(['z','y'].includes(e.key.toLowerCase())) { e.preventDefault(); undo(e.shiftKey || e.key.toLowerCase()==='y') }
+    return
+  }
+  const id={ArrowLeft:'back',ArrowRight:'forward',s:'split',i:'in',o:'out',Escape:'clear',Delete:'remove'}[e.key]
+  if(id) { e.preventDefault(); $(id).click() }
+  if(e.key==='Home') seek(0)
+  if(e.key==='End') seek(preview.length)
+})
+$('export').onclick=()=>{
+  preview.pause()
+  during('Choose where to save the WebM video…',async()=>{
+    await saveQueue
+    const controller=new AbortController()
+    $('cancelExport').onclick=()=>controller.abort()
+    try {
+      const file=await exportTake(take,edit,edit.changed,controller.signal,fraction=>{
+        $('cancelExport').hidden=fraction==null
+        $('message').textContent=fraction==null?'Copying original video…':'Exporting video… '+Math.floor(fraction*100)+'%'
+      },Number($('exportQuality').value))
+      if(file) notify('Exported '+file.video+' and '+file.markers+'.')
+    } finally { $('cancelExport').hidden=true }
+  })
+}
+$('library').onclick = async () => {
+  preview?.pause()
+  await saveQueue
+  try {
+    const takes = await studio.recordings()
+    $('list').replaceChildren()
+    if (!takes.length) $('list').textContent = 'Record a presentation to see it here.'
+    for (const take of takes) {
+      const button = document.createElement('button')
+      const title = document.createElement('strong')
+      title.textContent = take.name
+      const info = document.createElement('small')
+      info.textContent = new Date(take.created).toLocaleString() + '  ·  ' + fmt(take.duration)
+      button.append(title,info)
+      button.onclick = () => {
+        $('takes').close()
+        during('Opening recording…', async () => showEditor(await studio.load(take.id)))
+      }
+      $('list').append(button)
+    }
+    $('takes').showModal()
+  } catch (error) { problem(error) }
+}
+$('reveal').onclick = () => studio.reveal()
+$('close').onclick = () => $('takes').close()

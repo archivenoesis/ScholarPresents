@@ -1,0 +1,154 @@
+import { layerData, isVoice } from './versions.mjs'
+import { clamp, cameraBox, keptRanges, shapeOf } from './model.mjs'
+
+export const key = () => crypto.randomUUID()
+export const endOf = clip => clip.start + clip.length
+export const duration = edit => endOf(edit.video.at(-1))
+export const contains = (c,t) => c.start <= t && endOf(c) > t
+export const assetUrl = (id, file) => 'studio://local/assets/' + id + '/' + file
+export const sourceTime = (c,t) => c.offset + Math.max(0,t-c.start)
+
+// All media times refer to the immutable original source, including split clips.
+export function newEdit(take, cuts = take.cuts) {
+  const video = [], audio = []
+  for (const range of keptRanges(cuts,take.duration).ranges) {
+    const { start, end, offset } = range
+    audio.push({ id:key(), start:offset, length:end-start, offset:start, limit:take.duration, gain:1, fade:0 })
+    take.markers.forEach((m,i) => {
+      const a = Math.max(start,m.time), b = Math.min(end,take.markers[i+1]?.time ?? take.duration)
+      if (b>a) video.push({id:key(), slide:m.slide, start:offset+(a-start), length:b-a, offset:a})
+    })
+  }
+  return {video,audio,overlays:[],camera:null,hideCamera:false,mute:false,volume:1,transition:'none',seconds:.4}
+}
+
+export function visitMarkers(edit) {
+  const result = []
+  let previous
+  for (const clip of edit.video) {
+    if (clip.slide && clip.slide !== previous) result.push({slide:clip.slide,time:clip.start})
+    previous = clip.slide
+  }
+  return result
+}
+
+export function indexAt(list, t, field = 'start') {
+  let lo = 0, hi = list.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (list[mid][field] <= t) lo = mid+1
+    else hi = mid
+  }
+  return Math.max(0, lo-1)
+}
+
+export function splitTrack(list, t) {
+  const i = list.findIndex(c => c.start+.00001<t && endOf(c)>t+.00001)
+  if (i<0) return false
+  const c = list[i], head = t-c.start
+  list.splice(i,1,{...c,length:head},{...c,id:key(),start:t,offset:c.offset+head,length:c.length-head})
+  return true
+}
+
+function splitAll(list,t) {
+  return list.flatMap(c => {
+    const parts = [c]
+    splitTrack(parts,t)
+    return parts
+  })
+}
+
+export function ripple(edit, from, to, insert = null) {
+  const change = (insert?.length || 0) - (to-from)
+  if (duration(edit)+change < .1) throw Error('Keep at least 0.1 seconds of video.')
+  for (const track of ['video','audio','overlays']) {
+    const keep = splitAll(splitAll(edit[track],from),to)
+      .filter(c => c.start<from-.00001 || c.start>=to-.00001)
+    for (const c of keep) if (c.start >= to-.00001) c.start += change
+    edit[track] = keep
+  }
+  if (insert) edit.video.push({...insert,start:from})
+  edit.video.sort((a,b)=>a.start-b.start)
+  // Remove floating-point gaps at adjacent video boundaries.
+  let cursor = 0
+  for (const c of edit.video) { c.start=cursor; cursor += c.length }
+}
+
+export function trim(clip, kind, delta, total) {
+  const min = Math.min(.04,clip.length)
+  if (kind==='left') {
+    const d = clamp(delta, -Math.min(clip.start,clip.offset),clip.length-min)
+    clip.start+=d; clip.offset+=d; clip.length-=d
+  } else if (kind==='right') {
+    clip.length=clamp(clip.length+delta,min,Math.min(total-clip.start,clip.limit-clip.offset))
+  } else clip.start=clamp(clip.start+delta,0,total-clip.length)
+}
+
+export function overlayBox(clip) {
+  const ratio = 16/9 / clip.aspect
+  const width = clamp(clip.width,Math.min(.04,1/ratio),Math.min(1,1/ratio))
+  const height = width*ratio
+  return {width,height,x:clamp(clip.x,0,1-width),y:clamp(clip.y,0,1-height)}
+}
+
+export function cameraAt(take, edit, clip, time) {
+  const events = layerData(take,clip)?.camera
+  if (!events?.length || !clip.slide || (clip.hideCamera ?? edit.hideCamera)) return null
+  const original = events[indexAt(events,sourceTime(clip,time)+.00001,'time')]
+  if (!original.visible) return null
+  const pose = clip.camera ?? edit.camera ?? original
+  return { ...cameraBox(pose,shapeOf(pose)),shape:shapeOf(pose),circle:shapeOf(pose)==='circle',mirror:pose.mirror }
+}
+
+export function fadeAt(clip,t) {
+  if (!clip.fade) return 1
+  return clamp(Math.min(t-clip.start,endOf(clip)-t)/Math.min(clip.fade,clip.length/2),0,1)
+}
+
+export function scene(edit,take,time) {
+  const t = clamp(time,0,Math.max(0,duration(edit)-.00001))
+  const index = indexAt(edit.video,t)
+  const clip = edit.video[index], next = edit.video[index+1]
+  const effect = clip.transition ?? edit.transition
+  const fade = effect==='none' || !next
+    ? 0 : Math.min(clip.seconds ?? edit.seconds,clip.length*.8)
+  const mix = fade ? clamp(1-(endOf(clip)-t)/fade,0,1) : 0
+  const camera = cameraAt(take,edit,clip,t)
+  const layers = edit.overlays.filter(layer=>contains(layer,t))
+  return { t,clip,index,next,effect,mix,camera,layers,source:sourceTime(clip,t) }
+}
+
+export function audioParts(edit) {
+  return [
+    ...edit.audio.map(c=>({...c,volume:!isVoice(c) ? c.gain : edit.mute ? 0 : edit.volume*c.gain})),
+    ...[...edit.video,...edit.overlays].filter(c=>c.file && c.audio).map(c=>({...c,volume:c.gain}))
+  ].filter(c=>c.volume>0)
+}
+
+export function detachAudio(edit,clip) {
+  if (!clip.audio) throw Error('This clip has no attached audio.')
+  const sound={id:key(),file:clip.file,name:clip.name,start:clip.start,offset:clip.offset,
+    length:clip.length,limit:clip.limit,gain:clip.gain,fade:clip.fade}
+  clip.audio=false
+  edit.audio.push(sound)
+  return sound
+}
+
+export function silence(edit,from,to) {
+  edit.audio=splitAll(splitAll(edit.audio,from),to)
+  for (const c of edit.audio) {
+    if (c.start>=from-.00001 && endOf(c)<=to+.00001) c.gain=0
+  }
+}
+
+// Give overlapping clips separate hit targets while reusing rows in empty gaps.
+export function laneRows(clips) {
+  const ends=[], rows=new Map()
+  for (const c of [...clips].sort((a,b)=>a.start-b.start)) {
+    let i=ends.findIndex(t=>t<=c.start+.00001)
+    if (i<0) i=ends.length
+    ends[i]=endOf(c)
+    rows.set(c.id,i)
+  }
+  return {rows,count:Math.max(1,ends.length)}
+}

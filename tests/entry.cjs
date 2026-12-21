@@ -1,0 +1,10 @@
+// Development-only launch wrapper: use fake devices and a temporary video library.
+const { app, dialog } = require('electron')
+app.setPath('videos', process.env.STUDIO_TEST_DIR)
+app.setPath('userData', process.env.STUDIO_TEST_DIR)
+app.commandLine.appendSwitch('use-fake-device-for-media-stream')
+app.commandLine.appendSwitch('use-fake-ui-for-media-stream')
+app.commandLine.appendSwitch('disable-gpu')
+dialog.showOpenDialog = async () => ({ filePaths: [global.testInput] })
+dialog.showSaveDialog = async () => ({ filePath: global.testOutput })
+require('../desktop/main.cjs')
