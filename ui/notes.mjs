@@ -4,6 +4,32 @@ import { $, notify } from './common.mjs'
 // frame, media import, project manifest or export worker.
 const host=$('notes'),button=$('notesButton'),panel=$('notePanel'),field=$('noteText')
 let pinned=false, timer, noteKey
+const rail=$('scriptRail'),script=$('scriptText')
+let size=Number(localStorage.scriptFont)||17
+const expanded={studio:localStorage.scriptOpen==='true',editor:false}
+function textSize(next) {
+  size=Math.max(13,Math.min(32,next))
+  rail.style.setProperty('--script-size',size+'px')
+  $('smallerScript').disabled=size<=13
+  $('largerScript').disabled=size>=32
+}
+textSize(size)
+for(const [id,step] of [['smallerScript',-2],['largerScript',2]]) $(id).onclick=()=>{
+  textSize(size+step)
+  try {localStorage.scriptFont=size} catch {}
+}
+
+function openScript(value) {
+  const mode=$('editor').hidden?'studio':'editor'
+  expanded[mode]=value
+  $('toggleScript').setAttribute('aria-expanded',String(value))
+  rail.classList.toggle('expanded',value)
+  $('scriptBody').hidden=!value
+  if(mode==='studio') {
+    try {localStorage.scriptOpen=String(value)} catch {}
+  }
+}
+$('toggleScript').onclick=()=>openScript($('scriptBody').hidden)
 const opacity=$('noteOpacity')
 opacity.value=localStorage.noteOpacity||'78'
 opacity.oninput=()=>{
@@ -81,7 +107,10 @@ button.onclick=()=>{
 $('closeNote').onclick=dismiss
 field.onfocus=pin
 field.onkeydown=e=>{ e.stopPropagation();if(e.key==='Escape') dismiss() }
-field.oninput=()=>{
+field.oninput=script.oninput=event=>{
+  if(!noteKey) return
+  const other=event.target===script?field:script
+  other.value=event.target.value
   try {
     if(field.value) localStorage.setItem(noteKey,field.value)
     else localStorage.removeItem(noteKey)
@@ -98,13 +127,23 @@ export function writeNote(key,n,value) {
 export function notesFor(name,number,reload=false) {
   const slot=$('editor').hidden?$('studioNotes'):$('editNotes')
   if(host.parentElement!==slot) { dismiss();slot.append(host) }
-  if(!number) { dismiss();host.hidden=true;return }
+  const studio=$('editor').hidden
+  const side=studio?$('slideRail'):document.querySelector('#editor .shots')
+  if(rail.parentElement!==side) {
+    side.prepend(rail)
+    openScript(expanded[studio?'studio':'editor'])
+  } else if(!noteKey) openScript(expanded[studio?'studio':'editor'])
+  rail.hidden=!number
+  if(!number) { dismiss();host.hidden=true;noteKey=null;return }
+  $('scriptSlide').textContent='Slide '+number
+  if(reload) openScript(true)
   host.hidden=false
   const key=JSON.stringify(['speaker-notes',name,number])
   if(reload || key!==noteKey) {
     noteKey=key
     $('noteTitle').textContent='Slide '+number+' notes'
-    field.value=localStorage.getItem(noteKey) || ''
+    script.value=field.value=localStorage.getItem(noteKey) || ''
+    script.scrollTop=0
     button.classList.toggle('filled',!!field.value)
     field.scrollTop=0
   }

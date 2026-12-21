@@ -14,7 +14,7 @@ export function originalOf(edit,clip) {
     if(end<=start) return []
     return [{...c,start:start-clip.start,offset:sourceTime(c,start),length:end-start}]
   })
-  return {uid:'original',duration:clip.length,offset:clip.offset,audio}
+  return {uid:'original',duration:clip.length,offset:clip.offset,audio,media:clip.media,mediaStart:clip.mediaStart}
 }
 
 export function useVersion(edit,clip,item,append=false) {
@@ -26,6 +26,14 @@ export function useVersion(edit,clip,item,append=false) {
   const original=item.uid==='original'
   const replacement={...clip,id,slot,start:from,version:original?null:item.uid,offset:item.offset||0,length:item.duration}
   if(!original) {delete replacement.camera;delete replacement.hideCamera}
+  const media=original?item.media:item.layers?.media?.[clip.slide]
+  if(media?.length) {
+    replacement.media=media
+    replacement.mediaStart=original?item.mediaStart:0
+  } else {
+    delete replacement.media
+    delete replacement.mediaStart
+  }
   const preserved=[...edit.overlays,...edit.audio.filter(c=>!isVoice(c))]
   edit.overlays=[]
   edit.audio=edit.audio.filter(isVoice)

@@ -1,13 +1,13 @@
 {
   "name": "scholarpresents",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Record narrated slides and edit video by slide change, locally on Windows.",
   "main": "desktop/main.cjs",
   "scripts": {
     "prepare:app": "node tools/prepare.cjs",
     "start": "npm run prepare:app && electron .",
     "test": "node --test tests/*.test.mjs",
-    "test:app": "npm run prepare:app && node tests/studio.cjs && node tests/production.cjs",
+    "test:app": "npm run prepare:app && node tests/studio.cjs && node tests/production.cjs && node tests/slide-media.cjs",
     "build": "npm run prepare:app && electron-builder --win nsis --x64 --publish never"
   },
   "author": "ScholarPresents contributors",

@@ -18,13 +18,24 @@ ScholarPresents is a local Windows x64 app for recording narrated presentations.
 
 If an input is unavailable, check the selected device and Windows privacy settings for desktop apps. Then click the device button again. For a silent slides-only recording, leave both devices off.
 
+## Place an image or video on a slide
+
+1. In **Studio**, select a slide, click **Add media** and choose a PNG, JPEG, WebP or supported video. You can place multiple items on one slide.
+2. Drag the item to position it. Drag any corner to scale it while keeping its proportions. Arrow keys nudge a selected item and **+** or **−** resizes it. Use the layers button beside **Add media** to select covered items, then use the item list and **Bring to front**.
+3. For video, press the play button on the video to preview it. Use the speaker button to include its sound. Videos start muted. Enabled sound is mixed into the recording’s narration track. Headphones help keep the microphone from picking up the same audio twice.
+4. Select **Auto** to switch to **On click** if you want to cue the video yourself. Choose **Done** before presenting. During recording, press the button on the video to play, pause, resume or replay. These choices are preserved when editing and exporting. The **Auto** setting starts playback on every visit. Pausing the whole recording also pauses playing videos. Selection borders and placement controls stay out of the recording. The camera appears above slide media.
+
+Placements are saved locally for the deck path and slide number. The source deck stays unchanged. Removing an item from Studio leaves the selected source file and earlier recordings intact. Each recording has its own copies in the project assets folder. A rerecording can have a different layout from the original take. Use **Add overlay** in the editor for media with a custom timeline duration.
+
 ## Private presenter notes
 
-Hover over **Notes** in the studio or editor. Click to pin the panel. Move it by the header, resize from the lower-right corner, and use **Opacity** to see through the background. The app remembers the size, position and opacity. Use the reset arrow to bring the panel back beside Notes. Close it with the × button. The notes change with the slide and are saved on this computer by deck path and slide number. Reopening the same file restores them. Moving the file to a different path creates a separate set. The app only captures the slide and camera canvas. Note text stays out of the recording, imported media, project JSON and exported marker file. A separate screen-sharing application can still show the panel.
+Open **Script** in the left sidebar. Type the current slide’s text or select **Import** for a complete script. **A−** and **A+** adjust text size. The panel follows the slide and stays available when rerecording. Leave it open before entering focus mode to read beside the slide. The panel and playback controls are excluded from the video.
+
+The floating Notes panel uses the same text. Hover over **Notes** in the studio or editor. Click to pin the panel. Move it by the header, resize from the lower-right corner, and use **Opacity** to see through the background. The app remembers the size, position and opacity. Use the reset arrow to bring the panel back beside Notes. Close it with the × button. The notes change with the slide and are saved on this computer by deck path and slide number. Reopening the same file restores them. Moving the file to a different path creates a separate set. The app only captures the slide and camera canvas. Note text stays out of the recording, imported media, project JSON and exported marker file. A separate screen-sharing application can still show the panel.
 
 ### Import a script
 
-In Studio, select **Script** and save any of the four sample files. Replace the narration under each numbered heading. Keep **Slide 1**, **Slide 2** and so on on separate lines. Choose your script, review the matches and select **Assign to slides**. You can keep, append to or replace existing notes on matched slides. An unnumbered script needs exactly one paragraph per slide.
+In Studio, select **Import** beside **Script** on the left and save any of the four sample files. Replace the narration under each numbered heading. Keep **Slide 1**, **Slide 2** and so on on separate lines. Choose your script, review the matches and select **Assign to slides**. You can keep, append to or replace existing notes on matched slides. An unnumbered script needs exactly one paragraph per slide.
 
 [Word](examples/Slide%20script.docx) · [PDF](examples/Slide%20script.pdf) · [Plain text](examples/Slide%20script.txt) · [Markdown](examples/Slide%20script.md)
 
@@ -45,7 +56,7 @@ Select a slide clip and choose **Rerecord slide**. Turn on the mic or camera if 
 | Overlay | Choose **Add overlay** for a PNG, JPEG, WebP or video. Drag it in the preview to position it. The inspector controls size, opacity, fade, volume and stacking. Drag its timeline block to change when it appears, or trim the edges. |
 | Audio | Adjust narration volume, mute narration, silence a selected interval, or split, move, trim, fade and delete audio independently. Select an imported video and choose **Detach audio** to move its soundtrack to this track. |
 
-**Insert video** adds a full-screen clip at the playhead. Use the adjacent **Append video** button to add a file at the end. Existing material pauses and resumes after the insert. **Add overlay** puts a video over the presentation while it continues playing. The app accepts WebM, MP4, MOV and M4V containers when their codecs are supported on the system. If decoding fails, try VP8 or VP9 video with Opus audio in WebM.
+Press the on-video play button in the editor to play or pause the timeline with the imported clip or overlay. **Insert video** adds a full-screen clip at the playhead. Use the adjacent **Append video** button to add a file at the end. Existing material pauses and resumes after the insert. **Add overlay** puts a video over the presentation while it continues playing. The app accepts WebM, MP4, MOV and M4V containers when their codecs are supported on the system. If decoding fails, try VP8 or VP9 video with Opus audio in WebM.
 
 To cut an interval, click **Set start**, move the playhead, select **Set end**, then choose **Cut range**. The timeline shows the edited duration and adjusted markers. The project saves automatically and retains the last 30 undo steps across sessions.
 
@@ -70,6 +81,10 @@ Choose the export resolution (540p, 720p or 1080p) beside **Export video**. Expo
 
 Imported slides are static. PowerPoint animations, transitions, speaker notes and embedded media are excluded. Use the editor for transitions and media, and the Notes panel for private cues. Office fonts and layout can change during conversion. Review the thumbnails first. Non-widescreen pages are centered with white margins.
 
+## Delete an entire recording
+
+Open **Recordings** and use the trash icon beside the recording. Verify the name, date and duration, then choose **Delete recording**. The app moves the original WebM, edit history, saved takes and project assets into one folder in the Windows Recycle Bin. It leaves the deck, script, source media and separate exports alone. To recover a recycled project, restore its folder from the Recycle Bin and move its contents back into the ScholarPresents recordings folder.
+
 ## Local files
 
 **Recordings → Open recordings folder** opens the ScholarPresents folder in the Windows Videos library. Keep each take’s original `.webm`, `.scholar.json` project, and `.assets` directory together. The original plays on its own. The assets contain clean PNGs of the slides you showed, a separate camera video, additional takes and local copies of imported clips. **The editable camera source includes the wider 4:3 crop behind the selected mask.** Share the exported video to keep those files private.
@@ -79,6 +94,10 @@ Recordings made before 0.2 can still be cut, mixed, overlaid and exported. Their
 The app uses WebCodecs and Mediabunny to write local video progressively. It finalizes the seek table on stop. A crash, power loss or full disk may leave an incomplete `.part` file. Keep enough free disk space for the recording and export. FFmpeg is unnecessary for normal use.
 
 The Electron renderer runs sandboxed with context isolation. The preload exposes presentation and recording operations. HTTP and WebSocket requests are blocked in the app session. LibreOffice runs as a separate local process. Use trusted presentations.
+
+## Check for updates
+
+Select **Check for updates** beside the app name. On smaller screens use the circular arrows icon. This manual check requests the latest public ScholarPresents release from GitHub. It sends no decks, notes or recordings. If a newer stable release has a Windows installer, **Download installer** opens its GitHub download in your browser. Close the app and run the downloaded installer when ready. Preview builds can be ahead of the public release.
 
 ## Develop on Windows
 
@@ -94,7 +113,7 @@ The first run may download Electron. Preparation copies the browser libraries, f
 | Command | What it checks |
 | --- | --- |
 | `npm.cmd test` | Recording clock, camera bounds, repeat visits, cut merging, trim offsets and marker remapping |
-| `npm.cmd run test:app` | Recording and editing with simulated devices and a temporary library under `test-results/`. Checks camera restoration, layers, insert timing, transitions, private notes, script templates, take history, Full HD export and legacy projects. Generates both PowerPoint fixtures when 64-bit LibreOffice is installed. |
+| `npm.cmd run test:app` | Recording and editing with simulated devices and a temporary library under `test-results/`. Checks camera restoration, layers, insert timing, transitions, private notes, script templates, take history, slide media, offline and available update states, Full HD export and legacy projects. Generates both PowerPoint fixtures when 64-bit LibreOffice is installed. |
 | `npm.cmd run build` | Creates the unsigned NSIS installer and unpacked app in `dist/` |
 | `node tests/packaged.cjs` | Launches the packaged app and tests its preload, PDF renderer and keyboard navigation |
 

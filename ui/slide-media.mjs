@@ -1,0 +1,402 @@
+import { $,label,during,notify,problem } from './common.mjs'
+import { clamp } from '/shared/model.mjs'
+import { assetUrl,overlayBox } from '/shared/timeline.mjs'
+import { resizeItem } from '/shared/placement.mjs'
+import { inspectAsset } from './media.mjs'
+import { videoButton } from './video-button.mjs'
+import { slideSound } from './devices.mjs'
+
+const frame=$('frame'),box=$('mediaBox'),tools=$('slideTools')
+const storageKey=deck=>'slide-items:'+deck
+const deckUrl=(deck,file)=>'studio://local/slide-media/'+deck+'/'+file
+const isVideo=item=>item.type==='video'
+
+async function loadSource(item,url) {
+  if(!isVideo(item)) {
+    const image=new Image()
+    image.src=url
+    await image.decode()
+    return image
+  }
+  const video=document.createElement('video')
+  video.preload='auto'
+  video.muted=!item.sound
+  video.playsInline=true
+  await new Promise((resolve,reject)=>{
+    video.onloadeddata=resolve
+    video.onerror=()=>reject(Error('Could not play '+item.name+'. Try a VP8 or VP9 WebM video.'))
+    video.src=url
+  })
+  video.onloadeddata=video.onerror=null
+  return video
+}
+
+function release(source) {
+  if(source instanceof HTMLVideoElement) {
+    source.pause()
+    source.mix?.disconnect()
+    source.onplay=source.onpause=source.onended=source.onseeked=null
+    source.removeAttribute('src')
+    source.load()
+  }
+}
+
+export function disposeSlide(bundle) {
+  for(const source of bundle.sources.values()) release(source)
+}
+
+// Decode the current slide only. A slide is switched in atomically once all
+// its first frames are ready, so a slow file cannot flash the previous page.
+export async function prepareSlide(items,deck,project) {
+  const sources=new Map()
+  const results=await Promise.allSettled(items.map(async item=>{
+    const url=project?assetUrl(project,item.file):deckUrl(deck,item.file)
+    sources.set(item.file,await loadSource(item,url))
+  }))
+  const failure=results.find(r=>r.status==='rejected')
+  if(failure) {
+    disposeSlide({sources})
+    throw failure.reason
+  }
+  return {items,sources,project}
+}
+
+export function slideMedia(repaint) {
+  let deck, pages={}, number=1, saved, selected, live=false, paused=false
+  let active={items:[],sources:new Map()}
+  const buttons=new Map()
+  const resume=new Set()
+  const source=item=>active.sources.get(item.file)
+  const list=n=>pages[n] || []
+  const videoNodes=()=>active.items.filter(isVideo).map(source)
+
+  function thumbnail(n=number) {
+    const button=$('thumbs').children[n-1]
+    if(!button || saved) return
+    const items=list(n)
+    button.classList.toggle('hasMedia',!!items.length)
+    button.dataset.media=items.length+(items.length===1?' item':' items')
+    if(n!==number) return
+    const preview=button.querySelector('canvas')
+    const ctx=preview.getContext('2d')
+    // Reuse the clean slide visible behind the camera, never the captured frame.
+    if(active.slide) {
+      ctx.drawImage(active.slide,0,0,preview.width,preview.height)
+      draw(ctx)
+    }
+  }
+
+  function inlineState(item) {
+    const node=source(item)
+    if(!node) return
+    buttons.get(item)?.state(item.name,!node.paused,node.ended,paused)
+    if(selected===item) buttonState()
+  }
+  function inlineButtons() {
+    buttons.clear()
+    $('videoControls').replaceChildren()
+    for(const item of active.items) {
+      if(!isVideo(item)) continue
+      const b=videoButton($('videoControls'),()=>{
+        if(!live) select(item)
+        toggleVideo(item)
+      })
+      buttons.set(item,b)
+      b.position(overlayBox(item))
+      inlineState(item)
+    }
+  }
+
+  function updateButtons() {
+    $('editSlideMedia').hidden=live || !active.items.length
+  }
+
+  function persist() {
+    updateButtons()
+    if(active.project) return true
+    if(active.items.length) pages[number]=active.items
+    else delete pages[number]
+    thumbnail()
+    try {
+      localStorage.setItem(storageKey(deck),JSON.stringify(pages))
+      return true
+    } catch {
+      notify('Unable to save this slide layout. Check available storage.')
+      return false
+    }
+  }
+
+  function draw(ctx) {
+    const {width,height}=ctx.canvas
+    for(const item of active.items) {
+      const node=source(item)
+      if(isVideo(item) && node.readyState<2) continue
+      const b=overlayBox(item)
+      ctx.drawImage(node,b.x*width,b.y*height,b.width*width,b.height*height)
+    }
+  }
+
+  function place() {
+    if(!selected) return
+    const b=overlayBox(selected)
+    buttons.get(selected)?.position(b)
+    Object.assign(box.style,{left:b.x*100+'%',top:b.y*100+'%',width:b.width*100+'%',height:b.height*100+'%'})
+    const w=frame.clientWidth,h=frame.clientHeight
+    const tw=tools.offsetWidth,th=tools.offsetHeight
+    const top=b.y*h-th-12,bottom=(b.y+b.height)*h+12
+    tools.style.left=clamp((b.x+b.width/2)*w-tw/2,4,w-tw-4)+'px'
+    tools.style.top=(top>=4?top:bottom+th<=h-4?bottom:clamp(b.y*h+12,4,h-th-4))+'px'
+  }
+  new ResizeObserver(place).observe(frame)
+
+  function buttonState() {
+    if(!selected || !isVideo(selected)) return
+    const playing=!source(selected).paused
+    const sound=!!selected.sound
+    $('videoTrigger').textContent=selected.manual?'On click':'Auto'
+    $('videoTrigger').setAttribute('aria-pressed',String(!!selected.manual))
+    $('videoTrigger').title=selected.manual?'Start on click during recording. Click to start automatically.':'Start automatically during recording. Click to wait for the play button.'
+    label('slidePlay',playing?'Pause':'Play')
+    $('slidePlay').title=playing?'Pause preview':'Preview from here'
+    label('slideSound',sound?'Volume2':'VolumeX')
+    $('slideSound').title=sound?'Mute video in recording':'Include sound in recording'
+    $('slideSound').setAttribute('aria-pressed',String(sound))
+  }
+
+  function select(item) {
+    if(selected && selected!==item && isVideo(selected)) source(selected).pause()
+    selected=item
+    box.hidden=tools.hidden=!item
+    if(!item) return
+    const layer=$('slideLayer')
+    layer.replaceChildren()
+    for(const [i,c] of active.items.entries()) layer.add(new Option((i+1)+' · '+c.name,c.file))
+    layer.value=item.file
+    $('videoTrigger').hidden=$('slidePlay').hidden=!isVideo(item)
+    $('slideSound').hidden=!item.audio
+    $('slideFront').hidden=active.items.length===1
+    $('slideFront').disabled=item===active.items.at(-1)
+    buttonState()
+    place()
+    box.focus({preventScroll:true})
+  }
+
+  function bind(item,node) {
+    if(!isVideo(item)) return
+    node.onplay=node.onpause=()=>inlineState(item)
+    node.onended=()=>{inlineState(item);repaint()}
+    node.onseeked=()=>{if(!live) repaint()}
+  }
+
+  async function play(item) {
+    const node=source(item)
+    try {
+      if(item.sound && !node.mix) node.mix=await slideSound(node)
+      else if(node.mix?.context.state==='suspended') await node.mix.context.resume()
+      if(source(item)!==node || (!live && selected!==item) || paused) return
+      await node.play()
+    } catch(error) {
+      if(error.name!=='AbortError') problem(error)
+    }
+    buttonState()
+  }
+
+  function startVideos() {
+    for(const item of active.items) if(isVideo(item) && !item.manual) play(item)
+  }
+  function silence() {
+    for(const node of videoNodes()) node.pause()
+  }
+
+  function show(bundle,n,image) {
+    select(null)
+    if(bundle.project) {
+      silence()
+      saved={active,number}
+    } else disposeSlide(active)
+    active=bundle
+    number=n
+    active.slide=image
+    updateButtons()
+    for(const item of active.items) bind(item,source(item))
+    inlineButtons()
+    thumbnail()
+    resume.clear()
+    if(live && paused) for(const item of active.items) if(isVideo(item) && !item.manual) resume.add(item)
+    if(live && !paused) startVideos()
+  }
+
+  $('addSlideMedia').onclick=()=>during('Adding media to this slide…',async()=>{
+    if(live) return
+    const entry=active.project?await studio.importMedia(active.project,false):await studio.addSlideMedia(deck)
+    if(!entry) return
+    const url=active.project?assetUrl(active.project,entry.file):deckUrl(deck,entry.file)
+    let item,node
+    try {
+      item=await inspectAsset(entry,url)
+      node=await loadSource(item,url)
+    } catch(error) {
+      if(!active.project) await studio.removeSlideMedia(deck,entry.file).catch(()=>{})
+      throw error
+    }
+    const width=Math.min(.36,.5*item.aspect*9/16)
+    const offset=(active.items.length%4)*.04
+    Object.assign(item,overlayBox({...item,width,x:(1-width)/2+offset,y:(1-width*16/9/item.aspect)/2+offset}))
+    active.items.push(item)
+    active.sources.set(item.file,node)
+    bind(item,node)
+    inlineButtons()
+    persist()
+    repaint()
+    select(item)
+  })
+
+  $('editSlideMedia').onclick=()=>select(active.items.at(-1))
+  $('slideLayer').onchange=e=>select(active.items.find(c=>c.file===e.target.value))
+  $('doneMedia').onclick=()=>select(null)
+  function toggleVideo(item) {
+    if(paused) return
+    const node=source(item)
+    if(node.paused) play(item)
+    else node.pause()
+    inlineState(item)
+  }
+  $('slidePlay').onclick=()=>toggleVideo(selected)
+  $('videoTrigger').onclick=()=>{
+    selected.manual=!selected.manual
+    buttonState()
+    persist()
+    place()
+  }
+  $('slideSound').onclick=()=>{
+    selected.sound=!selected.sound
+    source(selected).muted=!selected.sound
+    buttonState()
+    persist()
+  }
+  $('slideFront').onclick=()=>{
+    active.items=active.items.filter(item=>item!==selected).concat(selected)
+    inlineButtons()
+    persist()
+    select(selected)
+    repaint()
+  }
+  $('removeMedia').onclick=()=>{
+    const item=selected
+    select(null)
+    active.items=active.items.filter(c=>c!==item)
+    release(source(item))
+    active.sources.delete(item.file)
+    inlineButtons()
+    if(persist() && !active.project) studio.removeSlideMedia(deck,item.file).catch(problem)
+    repaint()
+  }
+
+  frame.addEventListener('pointerdown',e=>{
+    if(live || e.button!==0 || e.target.closest('#slideTools,#overlay')) return
+    const rect=frame.getBoundingClientRect()
+    const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height
+    const item=box.contains(e.target)?selected:active.items.findLast(c=>x>=c.x && x<=c.x+c.width && y>=c.y && y<=c.y+c.height)
+    select(item)
+    if(!item) return
+    e.preventDefault()
+    const start={...item},corner=e.target.dataset.corner
+    box.setPointerCapture(e.pointerId)
+    box.onpointermove=ev=>{
+      const dx=(ev.clientX-e.clientX)/rect.width,dy=(ev.clientY-e.clientY)/rect.height
+      Object.assign(item,corner?resizeItem(start,corner,dx,dy):overlayBox({...start,x:start.x+dx,y:start.y+dy}))
+      place()
+      repaint()
+    }
+    box.onlostpointercapture=()=>{
+      box.onpointermove=box.onlostpointercapture=null
+      persist()
+    }
+  })
+  document.addEventListener('keydown',e=>{
+    if(!selected || e.ctrlKey || e.metaKey || e.target.matches('input,textarea,select') ||
+        document.querySelector('dialog[open]')) return
+    if(e.key==='Escape') return select(null)
+    if(e.key==='Delete') return $('removeMedia').click()
+    const step=e.shiftKey ? .03 : .005
+    const delta={ArrowLeft:[-step,0,0],ArrowRight:[step,0,0],ArrowUp:[0,-step,0],ArrowDown:[0,step,0],
+      '+':[0,0,.02], '=':[0,0,.02],'-':[0,0,-.02]}[e.key]
+    if(!delta) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    Object.assign(selected,overlayBox({...selected,x:selected.x+delta[0],y:selected.y+delta[1],width:selected.width+delta[2]}))
+    place()
+    repaint()
+    persist()
+  })
+
+  return {
+    setDeck(key) {
+      deck=key
+      try {pages=JSON.parse(localStorage.getItem(storageKey(deck))||'{}')} catch {pages={}}
+    },
+    async prepare(n) {
+      try {return await prepareSlide(list(n),deck)}
+      catch {
+        // A missing local media file must not prevent the deck from opening.
+        notify('Slide '+n+' has unavailable media. Reinsert the missing files before recording.')
+        const valid=await Promise.all(list(n).map(item=>prepareSlide([item],deck).catch(()=>null)))
+        return {items:valid.flatMap(v=>v?.items||[]),sources:new Map(valid.flatMap(v=>v?[...v.sources]:[]))}
+      }
+    },
+    show,thumbnail,draw,
+    items:()=>active.items,
+    playback:()=>active.items.filter(isVideo).map(item=>{
+      const node=source(item)
+      return {file:item.file,playing:!node.paused,position:node.currentTime}
+    }),
+    get playing(){return active.items.some(item=>isVideo(item) && !source(item).paused)},
+    hide(){select(null);silence()},
+    restoreDeck() {
+      if(!saved) return
+      select(null)
+      disposeSlide(active)
+      active=saved.active
+      number=saved.number
+      saved=null
+      inlineButtons()
+      updateButtons()
+    },
+    async rewind() {
+      select(null)
+      silence()
+      await Promise.all(videoNodes().map(async node=>{
+        if(node.currentTime>0 || node.ended) {
+          await new Promise((resolve,reject)=>{
+            const controller=new AbortController()
+            const done=ok=>{
+              controller.abort()
+              clearTimeout(limit)
+              if(ok) resolve()
+              else reject(Error('Could not restart slide video.'))
+            }
+            const limit=setTimeout(()=>done(false),8000)
+            node.addEventListener('seeked',()=>done(true),{signal:controller.signal})
+            node.addEventListener('error',()=>done(false),{signal:controller.signal})
+            node.currentTime=0
+          })
+        }
+      }))
+      repaint()
+    },
+    start() { live=true;paused=false;updateButtons();startVideos() },
+    pause(value) {
+      paused=value
+      if(paused) {
+        resume.clear()
+        for(const item of active.items) if(isVideo(item) && !source(item).paused) resume.add(item)
+        silence()
+      } else {
+        for(const item of resume) play(item)
+        resume.clear()
+      }
+      for(const item of buttons.keys()) inlineState(item)
+    },
+    stop() {silence();live=paused=false;resume.clear();inlineButtons();updateButtons()}
+  }
+}

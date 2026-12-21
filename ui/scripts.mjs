@@ -91,7 +91,7 @@ $('applyNotes').onclick=()=>{
   }
   $('scripts').close()
   notesFor(deck.key,deck.current(),true)
-  notify(changed.length?'Assigned notes to '+changed.length+' slides. Hover over Notes to read them.':'Kept your existing notes.')
+  notify(changed.length?'Assigned notes to '+changed.length+' slides. Read the script on the left.':'Kept your existing notes.')
 }
 $('closeScripts').onclick=()=>$('scripts').close()
 for(const button of document.querySelectorAll('[data-template]')) button.onclick=async()=>{

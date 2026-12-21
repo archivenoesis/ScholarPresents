@@ -7,6 +7,8 @@ const { createReadStream } = require('node:fs')
 const { Readable } = require('node:stream')
 const { readDeck, wordText } = require('./convert.cjs')
 
+const updates=require('./updates.cjs')
+let checkedRelease, checking
 const root = path.resolve(__dirname, '..')
 const origin = 'studio://local'
 const page = origin + '/ui/index.html'
@@ -15,12 +17,38 @@ protocol.registerSchemesAsPrivileged([{
 }])
 
 let window, folder, active, sink
-const validId = id => typeof id === 'string' && /^take-[0-9T_-]+[a-f0-9]{8}$/.test(id)
+const {validId,recycleRecording}=require('./recordings.cjs')
+let recycling=false
 const videoPath = id => path.join(folder, id + '.webm')
 const dataPath = id => path.join(folder, id + '.scholar.json')
 const assets = id => path.join(folder, id + '.assets')
 const assetTypes = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp',
   webm:'video/webm', mp4:'video/mp4', mov:'video/quicktime', m4v:'video/mp4' }
+
+// Separate, app-managed media libraries for each deck. A recording owns
+// its own copies so editing a deck cannot change an existing take.
+const deckKeys=new Set(['example'])
+function mediaFolder(deck) {
+  if(!deckKeys.has(deck)) throw Error('Open the deck to add media.')
+  return path.join(app.getPath('userData'),'slide-media',deck)
+}
+function mediaFile(deck,name) {
+  if(!/^[0-9a-f-]{36}\.[a-z0-9]+$/.test(name) || !Object.hasOwn(assetTypes,path.extname(name).slice(1))) throw Error('Invalid slide asset.')
+  return path.join(mediaFolder(deck),name)
+}
+
+async function chooseMedia(dir,title,videoOnly=false) {
+  const extensions=Object.keys(assetTypes).filter(ext=>!videoOnly || assetTypes[ext].startsWith('video/'))
+  const {filePaths}=await dialog.showOpenDialog(window,{title,properties:['openFile'],
+    filters:[{name:videoOnly?'Videos':'Images and videos',extensions}]})
+  if(!filePaths[0]) return
+  const ext=path.extname(filePaths[0]).slice(1).toLowerCase()
+  if(!extensions.includes(ext)) throw Error('Choose a supported media file.')
+  await fs.mkdir(dir,{recursive:true})
+  const file=randomUUID()+'.'+ext
+  await fs.copyFile(filePaths[0],path.join(dir,file),fs.constants.COPYFILE_EXCL)
+  return {file,name:path.basename(filePaths[0]),type:assetTypes[ext].split('/')[0]}
+}
 
 async function serve(request) {
   const url = new URL(request.url)
@@ -29,6 +57,12 @@ async function serve(request) {
   if (url.host !== 'local' || /[\\:\0]/.test(file) || file.split('/').includes('..')) return missing()
   if (/^(ui|shared|vendor)\//.test(file)) {
     return net.fetch(pathToFileURL(path.join(root, file)).href)
+  }
+  if (file.startsWith('slide-media/')) {
+    const [,deck,name,...extra]=file.split('/')
+    if(extra.length || !deckKeys.has(deck)) return missing()
+    try {return await streamFile(request,mediaFile(deck,name),assetTypes[path.extname(name).slice(1)])}
+    catch {return missing()}
   }
   if (!active) return missing()
   let source = videoPath(active.id), mime = 'video/webm'
@@ -40,6 +74,10 @@ async function serve(request) {
     if (!mime) return missing()
     source = path.join(assets(id),name)
   }
+  return streamFile(request,source,mime)
+}
+
+async function streamFile(request,source,mime) {
   const { size } = await fs.stat(source)
   const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range') || '')
   const start = range ? Number(range[1]) : 0
@@ -91,6 +129,21 @@ async function abort() {
 }
 
 const actions = {
+  appVersion() {return updates.current},
+  async checkUpdates() {
+    if(sink) throw Error('Finish the current recording or export first.')
+    if(!checking) {
+      checkedRelease=null
+      checking=updates.checkUpdates().then(info=>checkedRelease=info).catch(error=>({
+        error:error.message.startsWith('GitHub ') || error.message==='No public release was found.'?
+          error.message:'Check your internet connection and try again.'
+      })).finally(()=>{checking=null})
+    }
+    return checking
+  },
+  async openUpdate(action) {
+    await shell.openExternal(updates.updateLink(checkedRelease,action))
+  },
   async openScript() {
     const extensions=['pdf','doc','docx','txt','md','markdown']
     const {filePaths}=await dialog.showOpenDialog(window,{title:'Choose a slide script',properties:['openFile'],filters:[{name:'Presentation scripts',extensions}]})
@@ -119,6 +172,7 @@ const actions = {
     if (filePaths[0]) {
       const deck=await readDeck(filePaths[0])
       deck.notesKey=createHash('sha256').update(path.resolve(filePaths[0]).toLowerCase()).digest('hex')
+      deckKeys.add(deck.notesKey)
       return deck
     }
   },
@@ -132,6 +186,15 @@ const actions = {
       } catch { /* Ignore unrelated or incomplete files. */ }
     }
     return items
+  },
+  async deleteRecording(id) {
+    if(sink || recycling) throw Error('Finish the current operation first.')
+    recycling=true
+    try {
+      await project(id)
+      await recycleRecording(folder,id,file=>shell.trashItem(file))
+      if(active?.id===id) active=null
+    } finally {recycling=false}
   },
   async load(id) {
     if (sink) throw Error('Finish the current recording or export first.')
@@ -162,18 +225,23 @@ const actions = {
     if (!sink?.take || !Number.isInteger(number) || number<1 || number>500 || !(data instanceof Uint8Array)) throw Error('Invalid slide.')
     await fs.writeFile(path.join(assets(sink.take.id),(sink.take.uid || 'slide-'+number)+'.png'),data,{flag:'wx'})
   },
-  async importMedia(id, videoOnly) {
+  async importMedia(id,videoOnly) {
     if (!active || active.id !== id || sink) throw Error('Open a recording to add media.')
-    const extensions = Object.keys(assetTypes).filter(ext => !videoOnly || assetTypes[ext].startsWith('video/'))
-    const { filePaths } = await dialog.showOpenDialog(window, { title:videoOnly ? 'Insert video' : 'Add overlay',
-      properties:['openFile'], filters:[{name: videoOnly ? 'Videos' : 'Images and videos', extensions}] })
-    if (!filePaths[0]) return
-    const ext = path.extname(filePaths[0]).slice(1).toLowerCase()
-    if (!extensions.includes(ext)) throw Error('Choose a supported media file.')
-    await fs.mkdir(assets(id),{recursive:true})
-    const file = randomUUID()+'.'+ext
-    await fs.copyFile(filePaths[0],path.join(assets(id),file))
-    return { file, name:path.basename(filePaths[0]), type:assetTypes[ext].split('/')[0] }
+    return chooseMedia(assets(id),videoOnly?'Insert video':'Add overlay',videoOnly)
+  },
+  async addSlideMedia(deck) {
+    if(sink) throw Error('Finish recording before adding media.')
+    return chooseMedia(mediaFolder(deck),'Add an image or video to this slide')
+  },
+  async removeSlideMedia(deck,file) {
+    if(sink) throw Error('Finish recording before removing media.')
+    await fs.unlink(mediaFile(deck,file)).catch(e=>{if(e.code!=='ENOENT') throw e})
+  },
+  async copySlideMedia(file) {
+    const take=sink?.take
+    if(!take || take.uid) throw Error('No active deck recording.')
+    const source=mediaFile(take.notesKey,file)
+    await fs.copyFile(source,path.join(assets(take.id),file),fs.constants.COPYFILE_EXCL)
   },
   async write(position, data, camera = false) {
     if (!sink || !Number.isSafeInteger(position) || position < 0 || !(data instanceof Uint8Array)) throw Error('Invalid video data.')
@@ -252,6 +320,7 @@ app.whenReady().then(async () => {
     (_, respond) => respond({ cancel: true }))
   for (const [name, fn] of Object.entries(actions)) {
     ipcMain.handle(name, (event, ...args) => {
+      if (recycling) throw Error('Wait for the recording to be moved.')
       if (event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Unknown frame.')
       return fn(...args)
     })

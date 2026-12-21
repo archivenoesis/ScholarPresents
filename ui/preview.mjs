@@ -90,7 +90,7 @@ export class Preview {
         if (img.naturalWidth) images[item.slot]=img
         else loaded=false
       } else {
-        const key=item.slot==='camera'||item.slot==='base'||(item.still && item.file!==s.clip.file && item.file) ? (item.file||'base') : item.slot
+        const key=item.slot==='camera'||item.slot==='base'||(item.slot==='next' && item.file!==s.clip.file && item.file) ? (item.file||'base') : item.slot
         const node=this.element(key,item.file)
         const video=this.follow(node,item.time,0,item.still)
         if (!node.seeking && video) images[item.slot]=video
@@ -113,7 +113,7 @@ export class Preview {
         if (this.media.size>6) { this.release(node);this.media.delete(key) }
       }
     }
-    while (this.pictures.size>Math.max(8,s.layers.length+4)) this.pictures.delete(this.pictures.keys().next().value)
+    while (this.pictures.size>Math.max(8,s.layers.length+(s.clip.media?.length||0)+(s.next?.media?.length||0)+4)) this.pictures.delete(this.pictures.keys().next().value)
     if (loaded) {
       compose(this.ctx,s,images)
       this.canvas.dataset.ready='true'

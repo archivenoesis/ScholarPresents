@@ -1,0 +1,26 @@
+#studio .info #addSlideMedia{height:33px;font-size:12px;gap:6px;padding:0 10px;color:var(--purple)}
+#addSlideMedia svg{width:16px}
+#studio .info>.row:last-child{flex-shrink:0}
+#mediaBox{position:absolute;cursor:move;touch-action:none;border:2px solid var(--purple);outline:1px solid #fffc;box-shadow:inset 0 0 0 1px #fffc}
+#mediaBox span{width:15px;height:15px;position:absolute;display:block;background:white;border:2px solid var(--purple);border-radius:50%;box-shadow:0 1px 3px #231b462d}
+#mediaBox [data-corner^=n]{top:-9px}
+#mediaBox [data-corner^=s]{bottom:-9px}
+#mediaBox [data-corner$=w]{left:-9px}
+#mediaBox [data-corner$=e]{right:-9px}
+#mediaBox [data-corner=nw],#mediaBox [data-corner=se]{cursor:nwse-resize}
+#mediaBox [data-corner=ne],#mediaBox [data-corner=sw]{cursor:nesw-resize}
+#frame:has(#mediaBox:not([hidden])) #overlay{pointer-events:none}
+#slideTools{position:absolute;gap:3px;background:white;box-shadow:0 4px 20px #1b143e33;border:1px solid var(--edge);border-radius:11px;padding:5px;z-index:1;max-width:calc(100% - 8px)}
+#slideTools select{font-size:12px;margin:0;width:138px;min-width:42px;padding:6px 4px;border-color:transparent}
+#slideTools button{height:30px;font-size:12px;flex:none;padding:0 10px}
+#slideTools .square{width:30px;padding:0}
+#slideTools svg{width:16px;height:16px}
+#removeMedia:hover{color:#b72839;background:#fff0f2}
+.thumb.hasMedia{position:relative}
+.thumb.hasMedia::after{content:attr(data-media);position:absolute;bottom:5px;right:5px;font-size:10px;font-weight:600;border-radius:5px;background:#312657d9;color:white;padding:3px 6px;pointer-events:none}
+#editSlideMedia{width:30px;height:32px;color:var(--purple);padding:0}
+#editSlideMedia svg{width:16px}
+#toast{pointer-events:none;top:10px;padding:10px 16px;max-width:80vw}
+@media(max-width:1300px){#studio .info #sample{display:none}}
+@media(max-width:1100px){#studio .info #addSlideMedia{padding-inline:7px}#studio .info .name{margin-right:6px}#studio .info #quality{max-width:90px}}
+@media(max-height:710px){#slideTools select{width:110px}}

@@ -25,6 +25,16 @@ export async function audioTrack() {
   return destination.stream.getAudioTracks()[0]
 }
 
+// An unmuted video on a slide plays to the presenter and joins the
+// recording's sound at the same point as the mic, after the mic meter.
+export async function slideSound(video) {
+  await audioTrack()
+  const source=context.createMediaElementSource(video)
+  source.connect(destination)
+  source.connect(context.destination)
+  return source
+}
+
 function indicator(kind, on) {
   const audio = kind === 'audio'
   const id = audio ? 'mic' : 'cam'

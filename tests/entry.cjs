@@ -7,4 +7,15 @@ app.commandLine.appendSwitch('use-fake-ui-for-media-stream')
 app.commandLine.appendSwitch('disable-gpu')
 dialog.showOpenDialog = async () => ({ filePaths: [global.testInput] })
 dialog.showSaveDialog = async () => ({ filePath: global.testOutput })
+// Keep the recycle bin entirely inside this test's temporary library.
+require('electron').shell.trashItem=async file=>{
+  const path=require('node:path'),fs=require('node:fs/promises')
+  const root=path.resolve(process.env.STUDIO_TEST_DIR)
+  if(path.dirname(file)!==path.join(root,'ScholarPresents') || !path.basename(file).startsWith('take-')) throw Error('Invalid test path')
+  if(global.failTrash) throw Error('Simulated recycle failure')
+  const bin=path.join(root,'recycled')
+  await fs.mkdir(bin,{recursive:true})
+  await fs.rename(file,path.join(bin,path.basename(file)))
+}
+global.testUpdates=require('../desktop/updates.cjs')
 require('../desktop/main.cjs')

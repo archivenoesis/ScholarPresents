@@ -2,15 +2,21 @@ import { $, label, during, problem } from './common.mjs'
 import { timecode, clamp } from '/shared/model.mjs'
 import { openDeck } from './decks.mjs'
 import { audioTrack, composite } from './devices.mjs'
+import { slideMedia,disposeSlide } from './slide-media.mjs'
 import { Recording } from './media.mjs'
 import { showEditor, showStudio, playPause } from './editor.mjs'
 import { scriptDeck } from './scripts.mjs'
 import { notesFor } from './notes.mjs'
 
+import './updates.mjs'
+
 lucide.createIcons()
 const canvas = $('canvas')
 const c = canvas.getContext('2d', { alpha: false })
 let deck, slide, index = 1, requested = 1, recording, retake
+let lastPainted, pageRequest=0
+const media=slideMedia(()=>{lastPainted=null;paint()})
+$('checkUpdates').addEventListener('click',()=>media.hide())
 const quality=$('quality')
 quality.value=localStorage.recordHeight || '720'
 function resizeCanvas() {
@@ -32,6 +38,8 @@ quality.onchange=async()=>{
 function exitRetake(result) {
   const {finish}=retake
   retake=null
+  media.restoreDeck()
+  lastPainted=null
   document.body.classList.remove('retaking')
   $('takeBar').hidden=true
   $('deckName').textContent=deck.name
@@ -44,6 +52,9 @@ function exitRetake(result) {
 $('cancelRetake').onclick=()=>exitRetake()
 window.addEventListener('record-clip',({detail})=>{
   retake=detail
+  pageRequest++
+  media.show(detail.bundle,detail.clip.slide,detail.image)
+  lastPainted=null
   focusMode(false)
   showStudio()
   document.body.classList.add('retaking')
@@ -55,14 +66,14 @@ window.addEventListener('record-clip',({detail})=>{
   paint()
 })
 
-let lastPainted
 function paint() {
   if (!slide || $('studio').hidden) return
   const image=retake?.image || slide
   // A static slide only needs repainting when its source or camera changes.
   const withCamera=!$('overlay').hidden
-  if(withCamera || lastPainted!==image) {
+  if(withCamera || media.playing || lastPainted!==image) {
     c.drawImage(image,0,0,canvas.width,canvas.height)
+    media.draw(c)
     lastPainted=withCamera?null:image
   }
   if(withCamera || !$('audioSettings').hidden) composite(c)
@@ -72,12 +83,14 @@ function paint() {
     if($('timer').textContent!==time) $('timer').textContent=time
   }
 }
-setInterval(() => { if (recording || !$('overlay').hidden || !$('audioSettings').hidden) paint() }, 1000 / 24)
+setInterval(() => { if (recording || media.playing || !$('overlay').hidden || !$('audioSettings').hidden) paint() }, 1000 / 24)
 $('cam').addEventListener('click', paint)
 new MutationObserver(paint).observe($('overlay'), { attributes: true, attributeFilter: ['hidden'] })
-new MutationObserver(paint).observe($('studio'), { attributes: true, attributeFilter: ['hidden'] })
+new MutationObserver(()=>{if($('studio').hidden) media.hide();else paint()}).observe($('studio'), { attributes: true, attributeFilter: ['hidden'] })
 
-function display(n, image) {
+function display(n, image, bundle) {
+  media.show(bundle,n,image)
+  lastPainted=null
   index = n
   slide = image
   notesFor(deck.notesKey,n)
@@ -96,10 +109,14 @@ async function go(n) {
   if (!deck || retake) return
   const current = deck
   requested = clamp(n, 1, current.count)
-  const target = requested
+  const target = requested,request=++pageRequest
+  if(target===index && slide.width===canvas.width) return
   try {
-    const image = await current.slide(target,canvas.width)
-    if (current === deck && target === requested) display(target, image)
+    const image=await current.slide(target,canvas.width)
+    if(request!==pageRequest) return
+    const bundle=await media.prepare(target)
+    if(current===deck && request===pageRequest) display(target,image,bundle)
+    else disposeSlide(bundle)
   } catch (error) {
     if (current === deck && target === requested) { requested = index; problem(error) }
   }
@@ -112,6 +129,7 @@ async function thumbnails(current) {
     try {
       const image = await current.thumbnail(n)
       preview.getContext('2d').drawImage(image,0,0,320,180)
+      if(current===deck) media.thumbnail(n)
     } catch { preview.title = 'Preview unavailable' }
     await new Promise(resolve => setTimeout(resolve, 8))
   }
@@ -123,9 +141,11 @@ async function load(file, sample = false) {
   let first
   try { first = await current.slide(1,canvas.width) }
   catch (error) { await current.close(); throw error }
+  pageRequest++
   deck?.close()
   deck = current
   deck.notesKey=file.notesKey || 'example'
+  media.setDeck(deck.notesKey)
   scriptDeck(deck.notesKey,deck.count,()=>index)
   $('deckName').dataset.key=deck.notesKey
   $('deckName').textContent = file.name
@@ -147,7 +167,8 @@ async function load(file, sample = false) {
   }
   requested = 1
   showStudio()
-  display(1, first)
+  display(1,first,await media.prepare(1))
+  $('addSlideMedia').disabled=false
   thumbnails(deck)
   $('record').disabled = false
 }
@@ -164,8 +185,9 @@ $('focus').onclick = () => focusMode(!document.body.classList.contains('focus'))
 function controls() {
   const live = !!recording, paused = recording?.paused
   $('open').disabled = $('library').disabled = live
+  $('scriptText').readOnly=live
   $('editorTab').disabled = live || !!retake || !$('player').dataset.take
-  quality.disabled=$('cameraQuality').disabled=$('scriptButton').disabled=$('cancelRetake').disabled=live
+  $('checkUpdates').disabled=$('addSlideMedia').disabled=quality.disabled=$('cameraQuality').disabled=$('scriptButton').disabled=$('cancelRetake').disabled=live
   $('pause').hidden = $('status').hidden = !live
   $('status').textContent = paused ? 'Paused' : 'Recording'
   label('record', live ? 'Square' : 'Circle', live ? 'Stop recording' : 'Start recording')
@@ -176,10 +198,12 @@ function controls() {
 $('pause').onclick = () => {
   if (!recording) return
   recording.toggle(retake?.clip.slide || index,retake?.image || slide)
+  media.pause(recording.paused)
   controls()
 }
 $('record').onclick = () => {
   if (recording) {
+    media.stop()
     const take = recording
     recording = null
     return during('Saving your recording…', async () => {
@@ -195,16 +219,19 @@ $('record').onclick = () => {
     })
   }
   return during('Starting recorder…', async () => {
+    await media.rewind()
     const take = new Recording(canvas, await audioTrack(), async error => {
       if (recording !== take) return
       recording = null
+      media.stop()
       await take.cancel()
       controls()
       problem(error)
-    },Number($('cameraQuality').value))
+    },Number($('cameraQuality').value),media.items,media.playback)
     paint()
     await take.start(deck.name,retake?.clip.slide || index,retake?.image || slide,deck.notesKey,retake?.take.id)
     recording = take
+    media.start()
     controls()
   })
 }

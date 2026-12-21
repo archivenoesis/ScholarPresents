@@ -48,7 +48,9 @@ export class Recording {
   slides=new Set()
   layers={ camera:[], peaks:[] }
   last=-1
-  constructor(canvas, audioTrack, onError, height=480) {
+  constructor(canvas, audioTrack, onError, height=480, mediaForSlide=()=>[], playback=()=>[]) {
+    this.playback=playback
+    this.mediaForSlide=mediaForSlide
     this.layers.height=canvas.height
     this.layers.cameraHeight=height
     this.main=new Capture(canvas)
@@ -60,6 +62,7 @@ export class Recording {
     this.audio.errorPromise.catch(this.onError)
   }
   async start(name, index, slide, notesKey, parent) {
+    this.parent=parent
     await studio.begin(name,notesKey,parent)
     try {
       await Promise.all([this.main.output.start(),this.camera.output.start()])
@@ -85,22 +88,44 @@ export class Recording {
     const pose=cameraState(), lastPose=this.layers.camera.at(-1)
     const switched=lastPose?.visible!==pose.visible
     const changed=index!==this.markers.at(-1)?.slide
-    if (!force && !changed && !switched &&
-        (t-this.last<(pose.visible ? .035 : .5) || this.pending.size>=5)) return
+    if(changed) this.animated=this.mediaForSlide(index).some(item=>item.type==='video')
+    const states=this.animated?this.playback():null
+    const controlChange=states?.some(state=>state.playing!==this.layers.playback?.[state.file]?.at(-1)?.playing)
+    const motion=pose.visible || states?.some(state=>state.playing)
+    if (!force && !changed && !switched && !controlChange &&
+        (t-this.last<(motion ? .035 : .5) || this.pending.size>=5)) return
     this.last=t
     if (changed) {
       mark(this.markers,index,t)
       if (!this.slides.has(index)) {
         this.slides.add(index)
         this.track(storeSlide(index,slide))
+        const items=this.mediaForSlide(index)
+        if(items.length) {
+          this.layers.media??={}
+          this.layers.media[index]=structuredClone(items)
+          if(!this.parent) for(const item of items) this.track(studio.copySlideMedia(item.file))
+        }
+      }
+    }
+    if(this.animated) {
+      this.layers.playback??={}
+      for(const {file,playing,position} of states) {
+        const events=this.layers.playback[file]??=[]
+        const last=events.at(-1)
+        const predicted=last && last.position+(last.playing?t-last.time:0)
+        if(changed || !last || playing!==last.playing || Math.abs(predicted-position)>.12)
+          events.push({time:t,position,playing})
       }
     }
     if (switched || (pose.visible && Object.keys(pose).some(k=>lastPose[k]!==pose[k]))) {
       this.layers.camera.push({time:t,...pose})
     }
     this.track(this.main.push(t,changed))
-    if (pose.visible || switched) captureCamera(this.ctx,pose.visible)
-    this.track(this.camera.push(t,switched || changed))
+    if (pose.visible || switched) {
+      captureCamera(this.ctx,pose.visible)
+      this.track(this.camera.push(t,switched || changed))
+    }
   }
   toggle(index,slide) {
     if (this.paused) {
@@ -132,7 +157,10 @@ export class Recording {
 export async function inspectMedia(id,insert) {
   const entry=await studio.importMedia(id,insert)
   if (!entry) return
-  const url=assetUrl(id,entry.file)
+  return inspectAsset(entry,assetUrl(id,entry.file))
+}
+
+export async function inspectAsset(entry,url) {
   if (entry.type==='image') {
     const image=new Image()
     image.src=url
@@ -182,9 +210,9 @@ export async function exportTake(take, edit, changed, signal, progress, height) 
         const slot=clip.slot||clip.id
         const item=take.versions[slot].items.find(v=>v.uid===clip.version)
         const group=versions[slot]??={items:[]}
-        if(!group.items.some(v=>v.uid===item.uid)) group.items.push({uid:item.uid,layers:{camera:item.layers.camera}})
+        if(!group.items.some(v=>v.uid===item.uid)) group.items.push({uid:item.uid,layers:{camera:item.layers.camera,playback:item.layers.playback}})
       }
-      worker.postMessage({take:{id:take.id,versions,layers:take.layers && {camera:take.layers.camera}},edit,height})
+      worker.postMessage({take:{id:take.id,versions,layers:take.layers && {camera:take.layers.camera,playback:take.layers.playback}},edit,height})
     })
     return await studio.finish(duration(edit),visitMarkers(edit))
   } catch(error) {

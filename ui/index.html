@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="editor.css">
 <link rel="stylesheet" href="production.css">
+<link rel="stylesheet" href="slide-media.css">
+<link rel="stylesheet" href="presenter.css">
 <script src="/vendor/lucide.js"></script>
 <script src="/vendor/purify.js"></script>
 <script src="/vendor/html2canvas.js"></script>
@@ -14,7 +16,10 @@
 </head>
 <body>
 <header>
-  <div class="brand"><img src="brand.svg" alt="">ScholarPresents</div>
+  <div class="row brandRow">
+    <div class="brand"><img src="brand.svg" alt="">ScholarPresents</div>
+    <button id="checkUpdates" title="Check for updates" aria-label="Check for updates"><i data-lucide="refresh-cw"></i><span>Check for updates</span></button>
+  </div>
   <nav>
     <button id="studioTab" class="chosen"><i data-lucide="monitor-play"></i>Studio</button>
     <button id="editorTab" disabled title="Record a take or open a recording to edit"><i data-lucide="clapperboard"></i>Editor</button>
@@ -27,7 +32,24 @@
   </div>
 </header>
 <main id="studio">
-  <aside>
+  <aside id="slideRail">
+    <section id="scriptRail" aria-label="Private speaker script">
+      <div class="info">
+        <button id="toggleScript" aria-expanded="false" aria-controls="scriptBody"><i data-lucide="chevron-right"></i>Script</button>
+        <button id="scriptButton" title="Import script and download templates"><i data-lucide="file-up"></i>Import</button>
+      </div>
+      <div id="scriptBody" hidden>
+        <div class="info">
+          <strong id="scriptSlide"></strong>
+          <div class="row">
+            <button class="square" id="smallerScript" title="Smaller text" aria-label="Smaller script text">A−</button>
+            <button class="square" id="largerScript" title="Larger text" aria-label="Larger script text">A+</button>
+          </div>
+        </div>
+        <textarea id="scriptText" aria-label="Private slide script" placeholder="Type your script here or import a file…" spellcheck="true"></textarea>
+        <small><i data-lucide="eye-off"></i>Hidden from video</small>
+      </div>
+    </section>
     <div class="asideTitle">Slides <span id="count" class="tag"></span></div>
     <div id="thumbs"></div>
   </aside>
@@ -36,7 +58,8 @@
       <div class="row name"><i data-lucide="presentation"></i><strong id="deckName"></strong><span id="sample" class="tag">Sample deck</span></div>
       <div class="row">
         <span id="status" hidden>Recording</span>
-        <button id="scriptButton"><i data-lucide="file-text"></i>Script</button>
+        <button id="addSlideMedia" class="outline" title="Place an image or video directly on this slide" disabled><i data-lucide="image-plus"></i>Add media</button>
+        <button id="editSlideMedia" class="square" title="Select media on this slide" aria-label="Select slide media" hidden><i data-lucide="layers"></i></button>
         <div id="studioNotes"></div>
         <select id="quality" title="Recording resolution" aria-label="Recording quality"><option value="540">540p · Compact</option><option value="720">720p · HD</option><option value="1080">1080p · Full HD</option></select>
         <button id="focus" class="square" title="Toggle focus mode (F)" aria-label="Toggle focus mode"><i data-lucide="maximize"></i></button>
@@ -45,6 +68,20 @@
     <div class="stage">
       <div id="frame">
         <canvas width="1280" height="720" id="canvas" aria-label="Slide and camera preview"></canvas>
+        <div id="videoControls"></div>
+        <div id="mediaBox" tabindex="0" hidden aria-label="Slide media. Drag or use arrow keys to move, plus or minus to resize.">
+          <span data-corner="nw"></span><span data-corner="ne"></span>
+          <span data-corner="sw"></span><span data-corner="se"></span>
+        </div>
+        <div id="slideTools" class="row" hidden>
+          <select id="slideLayer" title="Select an item on this slide" aria-label="Slide items"></select>
+          <button id="slidePlay" class="square" aria-label="Preview video" title="Preview video"><i data-lucide="play"></i></button>
+          <button id="videoTrigger" title="Choose when this video starts during recording" aria-label="Start video on click">Auto</button>
+          <button id="slideSound" class="square" aria-label="Video sound" title="Video sound"><i data-lucide="volume-x"></i></button>
+          <button id="slideFront" class="square" aria-label="Bring to front" title="Bring to front"><i data-lucide="bring-to-front"></i></button>
+          <button id="removeMedia" class="square" aria-label="Remove from slide" title="Remove from slide"><i data-lucide="trash-2"></i></button>
+          <button id="doneMedia" class="primary" title="Finish placement">Done</button>
+        </div>
         <div id="overlay" hidden tabindex="0" aria-label="Move camera with arrow keys or resize with plus and minus">
           <div id="handle" title="Resize camera"><i data-lucide="move-diagonal-2"></i></div>
         </div>
@@ -101,6 +138,7 @@
       <div class="stage">
         <div id="viewer">
           <canvas width="1280" height="720" id="player" aria-label="Edited video preview"></canvas>
+          <div id="editorVideoControls"></div>
           <div id="transformBox" hidden tabindex="0" aria-label="Drag to move, use the corner to resize"><div id="resizeGrip"><i data-lucide="move-diagonal-2"></i></div></div>
         </div>
       </div>
@@ -177,6 +215,23 @@
     <div id="noteResize" title="Drag to resize notes" aria-label="Resize notes"><i data-lucide="move-diagonal-2"></i></div>
   </div>
 </div>
+<dialog id="updates" aria-labelledby="updatesTitle">
+  <div class="info">
+    <h2 id="updatesTitle">Software updates</h2>
+    <button id="closeUpdates" class="square" aria-label="Close"><i data-lucide="x"></i></button>
+  </div>
+  <div class="updateVersions">
+    <div>This device<strong id="installedVersion"></strong></div>
+    <div>Latest release<strong id="availableVersion"></strong></div>
+  </div>
+  <div class="row"><span id="updateLoading" class="spinner"></span><strong id="updateStatus" role="status"></strong></div>
+  <p id="updateDetail"></p>
+  <div class="info">
+    <button id="releaseNotes" class="outline"><i data-lucide="external-link"></i>Release notes</button>
+    <button id="updateAgain" class="primary" hidden>Check again</button>
+    <button id="downloadUpdate" class="primary" hidden><i data-lucide="download"></i>Download installer</button>
+  </div>
+</dialog>
 <dialog id="scripts">
   <div class="info"><h2>Import a script</h2><button class="square" id="closeScripts" aria-label="Close"><i data-lucide="x"></i></button></div>
   <p>Put <b>Slide 1</b>, <b>Slide 2</b> and so on above each section. Importing sends each section to that slide’s private notes.</p>
@@ -205,9 +260,22 @@
   <div id="historyList"></div>
 </dialog>
 <dialog id="removeTake"><h2>Remove this recording?</h2><p id="removeMessage"></p><div class="info"><button id="keepTake" class="outline">Cancel</button><button id="confirmRemove" class="danger">Delete from history</button></div></dialog>
+<dialog id="deleteRecording" aria-labelledby="deleteTitle">
+  <h2 id="deleteTitle">Delete entire recording?</h2>
+  <strong id="deleteName"></strong>
+  <small id="deleteDate"></small>
+  <p>The original video, edits, imported copies and all saved slide takes will move to the Windows Recycle Bin together.</p>
+  <p>Your source deck, private script and exported videos will stay in place.</p>
+  <p id="deleteError" role="alert" hidden></p>
+  <div class="info">
+    <button id="keepRecording" class="outline" autofocus>Cancel</button>
+    <button id="confirmDelete" class="danger"><i data-lucide="trash-2"></i>Delete recording</button>
+  </div>
+</dialog>
 <dialog id="takes">
   <div class="info"><h2>Your recordings</h2><button class="square" id="close" aria-label="Close"><i data-lucide="x"></i></button></div>
   <div id="list"></div>
+  <p id="libraryStatus" role="status"></p>
   <button id="reveal" class="outline"><i data-lucide="folder-open"></i>Open recordings folder</button>
 </dialog>
 <dialog id="busy"><div class="row"><span class="spinner"></span><span id="message"></span><button hidden class="outline" id="cancelExport">Cancel</button></div></dialog>

@@ -3,8 +3,10 @@ import { timecode, clamp, cameraBox, shapes, shapeOf } from '/shared/model.mjs'
 import { key, newEdit, endOf, contains, scene, ripple, splitTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence } from '/shared/timeline.mjs'
 import { exportTake, inspectMedia } from './media.mjs'
 import { shutDown } from './devices.mjs'
+import { prepareSlide } from './slide-media.mjs'
 import { openDeck } from './decks.mjs'
 import { layerData,slotOf,slideFile,isVoice,originalOf,useVersion,references } from '/shared/versions.mjs'
+import { videoButton } from './video-button.mjs'
 import { Preview } from './preview.mjs'
 import { notesFor } from './notes.mjs'
 
@@ -141,11 +143,36 @@ export function playPause() {
   if(preview.running) {preview.pause();seek(preview.time)}
   else preview.play()
 }
+$('checkUpdates').addEventListener('click',()=>preview?.pause())
 $('play').onclick=playPause
 $('back').onclick=()=>seek(preview.time-1/24)
 $('forward').onclick=()=>seek(preview.time+1/24)
 
+// Imported clips and picture-in-picture videos play in timeline context.
+const previewButtons=new Map()
+function videoTransport(s) {
+  const visible=s.layers.filter(item=>item.type==='video')
+  if(s.clip.file) visible.unshift(s.clip)
+  for(const [id,b] of previewButtons) {
+    if(!visible.some(item=>item.id===id)) {b.anchor.remove();previewButtons.delete(id)}
+  }
+  for(const item of visible) {
+    let b=previewButtons.get(item.id)
+    if(!b) {
+      b=videoButton($('editorVideoControls'),playPause)
+      previewButtons.set(item.id,b)
+    }
+    const main=item===s.clip
+    if(b.item!==item || b.x!==item.x || b.y!==item.y || b.w!==item.width) {
+      const width=Math.min(1,item.aspect*9/16),height=width*16/9/item.aspect
+      b.position(main?{x:(1-width)/2,y:(1-height)/2,width,height}:overlayBox(item))
+      Object.assign(b,{item,x:item.x,y:item.y,w:item.width})
+    }
+    b.state('timeline · '+item.name,preview.running)
+  }
+}
 function update(s) {
+  videoTransport(s)
   if(playing!==preview.running) {
     playing=preview.running
     label('play',playing?'Pause':'Play')
@@ -518,7 +545,8 @@ function recordAnother(append=false) {
       })
       notify(append?'Recording appended.':'New take selected. Your earlier recording is in Take history.')
     }
-    window.dispatchEvent(new CustomEvent('record-clip',{detail:{take,clip,image,finish,append}}))
+    const bundle=await prepareSlide(structuredClone(clip.media||[]),null,take.id)
+    window.dispatchEvent(new CustomEvent('record-clip',{detail:{take,clip,image,finish,append,bundle}}))
   })
 }
 
@@ -825,25 +853,83 @@ $('export').onclick=()=>{
     } finally { $('cancelExport').hidden=true }
   })
 }
+const libraryDate=item=>new Date(item.created).toLocaleString()+'  ·  '+fmt(item.duration)
+const confirmDelete=$('deleteRecording')
+let deleting=false
+
+function askToDelete(item,row) {
+  $('deleteName').textContent=item.name
+  $('deleteDate').textContent=libraryDate(item)
+  $('deleteError').hidden=true
+  $('confirmDelete').onclick=async()=>{
+    if(deleting) return
+    deleting=$('keepRecording').disabled=$('confirmDelete').disabled=true
+    const currentTake=take?.id===item.id
+    const editing=!$('editor').hidden
+    try {
+      await saveQueue
+      if(currentTake) preview.close()
+      await studio.deleteRecording(item.id)
+      if(currentTake) {
+        preview=take=edit=history=selectedId=null
+        lastIndex=-1
+        first=last=drag=before=null
+        playing=false
+        label('play','Play')
+        const player=$('player')
+        delete player.dataset.take
+        player.dataset.ready='false'
+        previewButtons.clear()
+        player.getContext('2d').clearRect(0,0,player.width,player.height)
+        for(const id of ['properties','markers','editorVideoControls',...tracks.map(t=>t+'Lane')]) $(id).replaceChildren()
+        $('takeName').textContent=''
+        $('editorTab').disabled=true
+        $('editorTab').title='Record a take or open a recording to edit'
+        if(editing) showStudio()
+      }
+      row.remove()
+      if(!$('list').children.length) $('list').textContent='Record a presentation to see it here.'
+      confirmDelete.close()
+      $('libraryStatus').textContent='Recording moved to the Recycle Bin.'
+    } catch(error) {
+      if(currentTake && preview?.closed) {
+        preview=new Preview(take,update)
+        preview.change(edit)
+        if(editing) refresh()
+      }
+      $('deleteError').hidden=false
+      $('deleteError').textContent=error.message.replace(/^Error invoking remote method '[^']+': Error: /,'')
+    } finally {
+      deleting=$('keepRecording').disabled=$('confirmDelete').disabled=false
+    }
+  }
+  confirmDelete.showModal()
+}
+confirmDelete.oncancel=e=>{if(deleting) e.preventDefault()}
+$('keepRecording').onclick=()=>confirmDelete.close()
 $('library').onclick = async () => {
   preview?.pause()
   await saveQueue
   try {
     const takes = await studio.recordings()
     $('list').replaceChildren()
+    $('libraryStatus').textContent=''
     if (!takes.length) $('list').textContent = 'Record a presentation to see it here.'
-    for (const take of takes) {
-      const button = document.createElement('button')
-      const title = document.createElement('strong')
-      title.textContent = take.name
-      const info = document.createElement('small')
-      info.textContent = new Date(take.created).toLocaleString() + '  ·  ' + fmt(take.duration)
-      button.append(title,info)
+    for (const item of takes) {
+      const row=create('div','libraryRow')
+      const button=create('button','openRecording')
+      button.append(create('strong','',item.name),create('small','',libraryDate(item)))
       button.onclick = () => {
         $('takes').close()
-        during('Opening recording…', async () => showEditor(await studio.load(take.id)))
+        during('Opening recording…', async () => showEditor(await studio.load(item.id)))
       }
-      $('list').append(button)
+      const remove=create('button','square deleteRecording')
+      remove.append(lucide.createElement(lucide.icons.Trash2))
+      remove.title='Delete entire recording'
+      remove.setAttribute('aria-label','Delete recording '+item.name+' '+libraryDate(item))
+      remove.onclick=()=>askToDelete(item,row)
+      row.append(button,remove)
+      $('list').append(row)
     }
     $('takes').showModal()
   } catch (error) { problem(error) }

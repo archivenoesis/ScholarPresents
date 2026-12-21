@@ -48,6 +48,8 @@ async function run() {
       if(ext==='docx') await shot('script-preview')
       await click('applyNotes')
       assert.match(await page.inputValue('#noteText'),/travel to work/)
+      assert(await page.locator('#slideRail #scriptText').isVisible())
+      assert.equal(await page.inputValue('#scriptText'),await page.inputValue('#noteText'))
     }
     console.log('All script templates exported and automatically matched five slides.')
     await select('quality','540')

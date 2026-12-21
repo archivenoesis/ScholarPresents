@@ -16,7 +16,12 @@ export function newEdit(take, cuts = take.cuts) {
     audio.push({ id:key(), start:offset, length:end-start, offset:start, limit:take.duration, gain:1, fade:0 })
     take.markers.forEach((m,i) => {
       const a = Math.max(start,m.time), b = Math.min(end,take.markers[i+1]?.time ?? take.duration)
-      if (b>a) video.push({id:key(), slide:m.slide, start:offset+(a-start), length:b-a, offset:a})
+      if (b>a) {
+        const clip={id:key(),slide:m.slide,start:offset+(a-start),length:b-a,offset:a}
+        const media=take.layers?.media?.[m.slide]
+        if(media?.length) Object.assign(clip,{media,mediaStart:m.time})
+        video.push(clip)
+      }
     })
   }
   return {video,audio,overlays:[],camera:null,hideCamera:false,mute:false,volume:1,transition:'none',seconds:.4}
@@ -105,6 +110,19 @@ export function fadeAt(clip,t) {
   return clamp(Math.min(t-clip.start,endOf(clip)-t)/Math.min(clip.fade,clip.length/2),0,1)
 }
 
+// The recording clock excludes whole-session pauses. Individual slide videos
+// can instead wait, resume or replay independently on every visit.
+export function mediaAt(item,clip,time,playback) {
+  const start=clip.mediaStart||0
+  const events=playback?.[item.file]
+  const cue=events?.length?events[indexAt(events,time+.00001,'time')]:null
+  const event=cue && cue.time>=start-.00001 && cue.time<=time+.00001?cue:null
+  const playing=event?event.playing:!item.manual
+  const local=event?(event.position+(playing?time-event.time:0)):playing?time-start:0
+  const end=Math.max(0,item.limit-.001)
+  return {time:clamp(local,0,end),still:!playing || local>=end}
+}
+
 export function scene(edit,take,time) {
   const t = clamp(time,0,Math.max(0,duration(edit)-.00001))
   const index = indexAt(edit.video,t)
@@ -115,7 +133,9 @@ export function scene(edit,take,time) {
   const mix = fade ? clamp(1-(endOf(clip)-t)/fade,0,1) : 0
   const camera = cameraAt(take,edit,clip,t)
   const layers = edit.overlays.filter(layer=>contains(layer,t))
-  return { t,clip,index,next,effect,mix,camera,layers,source:sourceTime(clip,t) }
+  const playback=clip.media?layerData(take,clip)?.playback:null
+  const incoming=mix && next?.media?layerData(take,next)?.playback:null
+  return { t,clip,index,next,effect,mix,camera,layers,source:sourceTime(clip,t),playback,incoming }
 }
 
 export function audioParts(edit) {
