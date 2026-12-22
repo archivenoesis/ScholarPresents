@@ -1,7 +1,7 @@
 import { $, label, during, problem } from './common.mjs'
 import { timecode, clamp } from '/shared/model.mjs'
 import { openDeck } from './decks.mjs'
-import { audioTrack, composite } from './devices.mjs'
+import { audioTrack, composite, devicesReady, updateMeter } from './devices.mjs'
 import { slideMedia,disposeSlide } from './slide-media.mjs'
 import { Recording } from './media.mjs'
 import { showEditor, showStudio, playPause } from './editor.mjs'
@@ -95,14 +95,17 @@ function paint() {
     media.draw(c)
     lastPainted=withCamera?null:image
   }
-  if(withCamera || !$('audioSettings').hidden) composite(c)
+  if(withCamera) composite(c)
   if (recording) {
     recording.frame(retake?.clip?.slide || index,retake?.image || slide)
     const time=timecode(recording.clock.elapsed)
     if($('timer').textContent!==time) $('timer').textContent=time
   }
 }
-setInterval(() => { if (recording || media.playing || !$('overlay').hidden || !$('audioSettings').hidden) paint() }, 1000 / 24)
+setInterval(() => {
+  updateMeter()
+  if (recording || media.playing || !$('overlay').hidden) paint()
+}, 1000 / 24)
 $('cam').addEventListener('click', paint)
 new MutationObserver(paint).observe($('overlay'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(()=>{if($('studio').hidden) media.hide();else paint()}).observe($('studio'), { attributes: true, attributeFilter: ['hidden'] })
@@ -271,6 +274,7 @@ $('record').onclick = () => {
     })
   }
   return during('Starting recorder…', async () => {
+    await devicesReady()
     await media.rewind()
     const take = new Recording(canvas, await audioTrack(), async error => {
       if (recording !== take) return

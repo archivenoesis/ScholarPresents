@@ -34,6 +34,10 @@ dialog p{font-size:13px;line-height:1.55}
 .takeRow{gap:10px;padding:12px 0;border-top:1px solid var(--edge)}
 .takeLabel{flex:1;display:grid;gap:5px}
 .takeRow .chosen:disabled{opacity:1}
+.keepTake{width:34px;height:34px;padding:0;color:var(--muted)}
+.keepTake[aria-pressed=true]{background:#eee9ff;color:var(--purple)}
+.keepTake[aria-pressed=true] svg{fill:currentColor}
+.takeRow .keepStatus{font-weight:600;color:var(--purple)}
 #confirmRemove{color:white;background:#b52b45}
 @media(max-width:1220px){
   #quality,#exportQuality{max-width:107px}

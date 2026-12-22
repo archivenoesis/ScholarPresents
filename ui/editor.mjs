@@ -8,6 +8,8 @@ import { openDeck } from './decks.mjs'
 import { layerData,slotOf,slideFile,isVoice,originalOf,useVersion,references,appendSession } from '/shared/versions.mjs'
 import { videoButton } from './video-button.mjs'
 import { Preview } from './preview.mjs'
+import { Waveforms } from './waveform-view.mjs'
+import { scheduleHistory, removeHistory, expired } from '/shared/retention.mjs'
 import { notesFor } from './notes.mjs'
 
 const fmt=t=>timecode(t,true)
@@ -17,7 +19,7 @@ const selected=()=>track==='camera' ? null : edit[track].find(c=>c.id===selected
 const pct=t=>t/preview.length*100+'%'
 let take, edit, preview, history, track='video', selectedId, scope='all'
 let lastIndex=-1, playing=false, first=null,last=null, saveQueue=Promise.resolve(), revision=0
-let drag, before, zoom=1, timelineWidth=1
+let drag, before, waves, timelineDrag=false, zoom=1, timelineWidth=1
 const create=(tag,cls,text)=>{
   const el=document.createElement(tag)
   if(cls) el.className=cls
@@ -44,7 +46,37 @@ export function showStudio(){mode(false)}
 $('studioTab').onclick=showStudio
 $('editorTab').onclick=()=>mode(true)
 
-function save() {
+let expiryTimer
+function scheduleExpiry() {
+  clearTimeout(expiryTimer)
+  const {next,changed}=scheduleHistory(take.versions,edit)
+  if(Number.isFinite(next)) expiryTimer=setTimeout(expireTakes,clamp(next-Date.now(),0,10800000))
+  return changed
+}
+function expireTakes() {
+  if(!take) return
+  if(before || $('removeTake').open || $('busy').open || $('saveState').textContent==='Save failed') {
+    expiryTimer=setTimeout(expireTakes,5000)
+    return
+  }
+  const now=Date.now()
+  const result=removeHistory(take.versions,history,edit,(_,item)=>expired(item,now))
+  if(result) {
+    applyRemoval(result)
+    if($('takeHistory').open) showHistory()
+  } else scheduleExpiry()
+}
+function applyRemoval(result) {
+  const previous={versions:take.versions,history}
+  take.versions=result.versions
+  history=result.history
+  save(result.assets,previous)
+  $('undo').disabled=!history.past.length
+  $('redo').disabled=!history.future.length
+  if(track==='video') inspector()
+}
+function save(discard,previous) {
+  scheduleExpiry()
   const rev=++revision, id=take.id
   const snapshot=structuredClone({...history,current:edit})
   const versions=structuredClone(take.versions)
@@ -52,7 +84,16 @@ function save() {
   saveQueue=saveQueue.then(async()=>{
     await studio.updateEdit(id,snapshot,versions)
     if(rev===revision) label('saveState','Check','Saved locally')
+    for(const uid of discard??[]) {
+      try {await studio.discardVersion(id,uid)} catch(error) {problem(error)}
+    }
   }).catch(error=>{
+    if(previous && rev===revision && take?.id===id) {
+      take.versions=previous.versions
+      history=previous.history
+      refresh()
+      if($('takeHistory').open) showHistory()
+    }
     $('saveState').textContent='Save failed'
     problem(error)
   })
@@ -104,6 +145,9 @@ export async function prepareSwitch() {
 }
 
 export function clearEditor() {
+  clearTimeout(expiryTimer)
+  waves?.close()
+  waves=null
   preview?.close()
   preview=take=edit=history=selectedId=null
   lastIndex=-1
@@ -122,6 +166,8 @@ export function clearEditor() {
 }
 
 export function showEditor(project) {
+  waves?.close()
+  waves=new Waveforms($('scroll'))
   preview?.close()
   take=project
   $('exportQuality').value=project.layers?.height || 720
@@ -138,6 +184,7 @@ export function showEditor(project) {
   $('editorTab').title='Edit recording'
   $('takeName').textContent=project.name
   label('saveState','Check','Saved locally')
+  if(scheduleExpiry()) save()
   refresh()
 }
 
@@ -310,25 +357,6 @@ $('split').onclick=()=>mutate(()=>{
   edit[track].splice(i,1,...parts)
   selectedId=parts[1].id
 })
-function waveform(node,c,part=c) {
-  const canvas=create('canvas')
-  const peaks=c.version?take.versions[c.version]?.layers?.peaks ?? Object.values(take.versions||{}).flatMap(group=>group.items).find(v=>v.uid===c.version)?.layers?.peaks:take.layers?.peaks
-  if(!peaks) {node.append(create('b','','Narration'));return}
-  const w=canvas.width=Math.min(4096,Math.max(2,Math.ceil(timelineWidth*c.length/preview.length)))
-  canvas.height=54
-  const ctx=canvas.getContext('2d')
-  ctx.fillStyle='#238a76'
-  for(let x=0;x<w;x+=3) {
-    const t=c.start+x/w*c.length
-    const left=Math.max(part.start,t),right=Math.min(endOf(part),t+3/w*c.length)
-    if(right<=left) continue
-    let level=0
-    for(let i=Math.floor((left-part.start+part.offset)*20);i<Math.ceil((right-part.start+part.offset)*20);i++) level=Math.max(level,peaks[i]||0)
-    const h=Math.max(2,Math.round(51*Math.sqrt(level/128)*c.gain*edit.volume))
-    ctx.fillRect(x,(54-h)/2,2,h)
-  }
-  node.append(canvas)
-}
 function block(which,c,title,part) {
   const node=create('div','clip')
   node.style.left=pct(c.start)
@@ -343,7 +371,7 @@ function block(which,c,title,part) {
       node.append(img)
     }
   }
-  if(which==='audio' && isVoice(c)) waveform(node,c,part)
+  if(which==='audio' && isVoice(c)) waves.add(node,take.id,c,part,edit.mute?0:edit.volume)
   else node.append(create('b','',title))
   if(which!=='camera' && c.length/preview.length*timelineWidth>22) node.append(create('i','trim left'),create('i','trim right'))
   if(which==='audio' && !isVoice(c)) node.classList.add('external')
@@ -355,6 +383,11 @@ function renderTimeline() {
   const total=preview.length
   $('timeline').style.width=zoom*100+'%'
   timelineWidth=$('timeline').clientWidth
+  waves.reset(timelineWidth,total)
+  $('zoomValue').textContent=zoom+'×'
+  $('zoom').setAttribute('aria-valuetext',zoom+' times')
+  $('minus').disabled=zoom===1
+  $('plus').disabled=zoom===Number($('zoom').max)
   for(const name of tracks) $(name+'Lane').replaceChildren()
   $('ruler').replaceChildren()
   const n=Math.max(1,Math.floor(timelineWidth/95))
@@ -410,28 +443,66 @@ function renderTimeline() {
       node.style.setProperty('--row',rows.get(c.id))
     }
   }
+  waves.draw()
   showRange()
   highlight()
 }
 new ResizeObserver(()=>{
   if(preview && !$('editor').hidden) { renderTimeline();update(current()) }
 }).observe($('scroll'))
-function changeZoom(value) {
-  zoom=clamp(value,1,16); $('zoom').value=zoom
+function changeZoom(value,pointer) {
+  if(!preview || timelineDrag) return
+  const scroller=$('scroll')
+  const anchor=pointer===undefined?preview.time/preview.length:(scroller.scrollLeft+pointer)/timelineWidth
+  zoom=clamp(Math.round(value*4)/4,1,Number($('zoom').max))
+  $('zoom').value=zoom
   renderTimeline()
-  $('scroll').scrollLeft=preview.time/preview.length*timelineWidth-$('scroll').clientWidth/2
+  scroller.scrollLeft=anchor*timelineWidth-(pointer??scroller.clientWidth/2)
+  waves.draw()
   update(current())
 }
 $('zoom').oninput=()=>changeZoom(+$('zoom').value)
 $('minus').onclick=()=>changeZoom(zoom/2)
 $('plus').onclick=()=>changeZoom(zoom*2)
 $('fit').onclick=()=>changeZoom(1)
+$('scroll').addEventListener('wheel',e=>{
+  const scroller=$('scroll')
+  if(!preview || !e.deltaY) return
+  if(e.ctrlKey || e.metaKey) {
+    e.preventDefault()
+    const step=Math.max(.25,zoom*.15)
+    changeZoom(zoom-Math.sign(e.deltaY)*step,e.clientX-scroller.getBoundingClientRect().left)
+  } else if(!e.deltaX && zoom>1) {
+    e.preventDefault()
+    scroller.scrollLeft+=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?scroller.clientWidth:1)
+  }
+},{passive:false})
 
 function beginDrag(e,move,finish) {
   const element=e.currentTarget
   element.setPointerCapture(e.pointerId)
-  element.onpointermove=move
+  timelineDrag=element===$('timeline')
+  const scroller=$('scroll')
+  const {left,right}=scroller.getBoundingClientRect()
+  let lastEvent,frame
+  function slide() {
+    const x=lastEvent.clientX
+    const speed=clamp(x-right+26,0,24)-clamp(left+26-x,0,24)
+    const prior=scroller.scrollLeft
+    scroller.scrollLeft+=speed
+    if(prior!==scroller.scrollLeft) {
+      move(lastEvent)
+      frame=requestAnimationFrame(slide)
+    } else frame=null
+  }
+  element.onpointermove=ev=>{
+    lastEvent=ev
+    move(ev)
+    if(timelineDrag && zoom>1 && !frame) frame=requestAnimationFrame(slide)
+  }
   element.onlostpointercapture=()=>{
+    timelineDrag=false
+    cancelAnimationFrame(frame)
     element.onpointermove=element.onlostpointercapture=null
     finish()
   }
@@ -440,7 +511,8 @@ function beginDrag(e,move,finish) {
 $('timeline').onpointerdown=e=>{
   if(e.button!==0) return
   const bounds=$('timeline').getBoundingClientRect()
-  const at=x=>clamp((x-bounds.left)/bounds.width,0,1)*preview.length
+  const initial=$('scroll').scrollLeft
+  const at=x=>clamp((x-bounds.left+$('scroll').scrollLeft-initial)/bounds.width,0,1)*preview.length
   const node=e.target.closest('.clip')
   const kind=node?.dataset.track
   const t=at(e.clientX)
@@ -597,12 +669,17 @@ function showHistory() {
   preview.pause()
   $('historyTitle').textContent='Slide '+clip.slide+' takes'
   list.replaceChildren()
-  for(const item of choices(clip)) {
+  for(const [index,item] of choices(clip).entries()) {
     const active=(clip.version||'original')===item.uid
     const row=create('div','info takeRow')
     const info=create('div','takeLabel')
     const name=item.uid==='original'?'Original':'Take '+item.number
     info.append(create('strong','',name),create('small','',fmt(item.duration)+' · '+new Date(item.created||take.created).toLocaleString()))
+    if(item.saved) info.append(create('small','keepStatus','Saved'))
+    else if(item.expiresAt) {
+      const time=new Date(item.expiresAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+      info.append(create('small','','Expires at '+time))
+    }
     const use=create('button',active?'chosen':'outline',active?'In use':'Use take')
     use.disabled=active
     use.onclick=()=>{
@@ -612,6 +689,19 @@ function showHistory() {
         preview.time=clip.start
         first=last=null
       })
+    }
+    const keep=create('button','keepTake')
+    keep.append(lucide.createElement(lucide.icons.Bookmark))
+    keep.setAttribute('aria-pressed',!!item.saved)
+    keep.title=item.saved?'Remove save mark':'Save indefinitely'
+    keep.setAttribute('aria-label',(item.saved?'Unsave ':'Save ')+name)
+    keep.onclick=()=>{
+      take.versions??={}
+      take.versions[slot]??={items:[item],counter:0}
+      item.saved=!item.saved
+      save()
+      showHistory()
+      list.children[index]?.querySelector('.keepTake').focus()
     }
     const del=create('button','square','')
     del.append(lucide.createElement(lucide.icons.Trash2))
@@ -625,34 +715,15 @@ function showHistory() {
       $('confirmRemove').onclick=async()=>{
         $('removeTake').close()
         $('takeHistory').close()
-        const group=historyFor(clip)
-        const oldItems=group.items,oldHistory=history
-        group.items=group.items.filter(v=>v.uid!==item.uid)
-        const shared=item.session && Object.values(take.versions).some(g=>g.items.some(v=>v.uid===item.uid))
-        const source=take.versions[item.uid]
-        if(item.session && !shared) delete take.versions[item.uid]
-        const safe=snapshot=>!references(snapshot,slot,item.uid)
-        history={past:history.past.filter(safe),future:history.future.filter(safe)}
-        try {
-          await saveQueue
-          await studio.updateEdit(take.id,{...history,current:edit},take.versions)
-        } catch(error) {
-          group.items=oldItems
-          if(source) take.versions[item.uid]=source
-          history=oldHistory
-          problem(error);return
-        }
-        if(item.uid!=='original' && !shared) {
-          try {await studio.discardVersion(take.id,item.uid)} catch(error) { problem(error) }
-        }
-        refresh()
+        const result=removeHistory(take.versions,history,edit,(s,v)=>s===slot && v===item)
+        if(result) applyRemoval(result)
       }
       $('removeTake').showModal()
     }
-    row.append(info,use,del)
+    row.append(info,use,keep,del)
     list.append(row)
   }
-  $('takeHistory').showModal()
+  if(!$('takeHistory').open) $('takeHistory').showModal()
 }
 $('historyClose').onclick=()=>$('takeHistory').close()
 $('keepTake').onclick=()=>$('removeTake').close()
@@ -974,6 +1045,9 @@ confirmDelete.oncancel=e=>{if(deleting) e.preventDefault()}
 $('keepRecording').onclick=()=>confirmDelete.close()
 $('library').onclick = async () => {
   preview?.pause()
+  $('list').replaceChildren()
+  $('libraryStatus').textContent='Loading recordings…'
+  $('takes').showModal()
   await saveQueue
   try {
     const takes = await studio.recordings()
@@ -996,8 +1070,7 @@ $('library').onclick = async () => {
       row.append(button,remove)
       $('list').append(row)
     }
-    $('takes').showModal()
-  } catch (error) { problem(error) }
+  } catch (error) { $('takes').close();problem(error) }
 }
 $('reveal').onclick = () => studio.reveal()
 $('close').onclick = () => $('takes').close()

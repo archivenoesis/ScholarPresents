@@ -29,6 +29,8 @@ async function run() {
     }
     await click('trySample')
     await page.waitForSelector('#record:enabled')
+    await page.waitForSelector('#mic[aria-pressed=true]')
+    await page.waitForSelector('#cam[aria-pressed=true]')
     await wait(900)
     await shot('studio')
     assert.equal(await page.locator('.thumb').count(),5)
@@ -36,6 +38,10 @@ async function run() {
     fs.writeFileSync(deck,require('../tools/sample.cjs')(3))
     await open(deck)
     assert.equal(await page.locator('.thumb').count(),3)
+    for(const id of ['mic','cam']) {
+      await page.waitForSelector('#'+id+'[aria-pressed=true]')
+      await click(id)
+    }
     const bad = path.join(temp,'bad.pdf')
     fs.writeFileSync(bad,'broken PDF')
     await open(bad)
@@ -195,6 +201,10 @@ async function run() {
     assert(fs.readFileSync(copy).equals(fs.readFileSync(path.join(videoDir,project.id+'.webm'))))
     console.log('Unedited export matches original bytes')
     await click('studioTab')
+    await page.waitForSelector('#mic[aria-pressed=true]')
+    await page.waitForSelector('#cam[aria-pressed=true]')
+    await click('mic')
+    await click('cam')
     await open(path.join(root,'examples','talk.html'))
     await wait(500)
     await shot('html')

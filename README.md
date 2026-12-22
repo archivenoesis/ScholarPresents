@@ -31,8 +31,8 @@ Choose **… → Delete project** and confirm to move the whole project folder t
 ## Record a talk
 
 1. Launch **ScholarPresents**. Choose **Open File** for your presentation or **Try sample** for five example slides.
-2. Click **Mic off** to enable narration. Use the chevron to select an input and check its meter. The camera and mic start off, and you can toggle either during a take.
-3. Click **Camera off** to enable video. Drag the camera to move it and use the corner handle to resize it. Choose a circle, square, rectangle, rounded rectangle or portrait crop and set mirroring in the camera menu. Select a camera resolution from 360p to 1080p. Choose 540p, 720p or 1080p recording resolution beside Float script. Actual detail depends on the webcam, slide source and PC. The handle stays out of your video.
+2. The camera and mic start on in Studio once you grant permission. You can switch either off for the session. Use the chevron to select an input. Speak and watch the private waveform beside the mic. The number shows peak level in dBFS. Amber means loud and red means close to clipping. Lower your input gain if you frequently see red.
+3. Drag the camera to move it and use the corner handle to resize it. Choose a circle, square, rectangle, rounded rectangle or portrait crop and set mirroring in the camera menu. Select a camera resolution from 360p to 1080p. Choose 540p, 720p or 1080p recording resolution beside Float script. Actual detail depends on the webcam, slide source and PC. The handle and mic waveform stay out of your video.
 4. Select **Start recording**. Navigate with the thumbnails, arrow keys, Page Up or Page Down. Home and End jump to the first and last slides. **F** toggles focus mode. **Space** pauses and resumes capture.
 5. Select **Stop recording** to save the take and open the editor. Devices switch off when you enter the editor.
 
@@ -75,7 +75,9 @@ Use a PDF with selectable text. For older Word .doc files, install LibreOffice o
 
 Open **Recordings** and choose a take. The left sidebar lists slide visits, including repeated visits. Click one to jump to it. Time spent paused is excluded. Changing slides during a pause records only the slide visible on resume.
 
-Select a slide clip and choose **Rerecord slide**. Turn on the mic or camera if needed, then start and stop recording. **Take history** lets you switch between the original and later versions of that slide visit. History is saved separately from undo. Switch away from a take before deleting it. Removing the original from history keeps the shared source WebM used by other slides.
+Select a slide clip and choose **Rerecord slide**, then start and stop recording. **Take history** lets you switch between versions of that visit. Use the bookmark immediately left of Delete to keep a take indefinitely.
+
+**Unused, unbookmarked takes expire after three hours.** The timer starts when a take leaves the edit or you remove its bookmark while unused. Restoring it cancels the timer. Existing history gets three hours from the first time you open that recording in this version. If the app was closed, cleanup resumes when you reopen the recording or its list. Expiry also removes undo steps that would restore the expired take. The active recording, shared original WebM and assets still needed by other slides are protected.
 
 **Record more** opens the full presentation, starting at slide 1. If prompted, choose the original deck. Choose any starting slide and navigate freely while recording. Stopping appends the whole session to your timeline. Each visit has its own take history.
 
@@ -86,7 +88,9 @@ Select a slide clip and choose **Rerecord slide**. Turn on the mic or camera if 
 | Overlay | Choose **Add overlay** for a PNG, JPEG, WebP or video. Drag it in the preview to position it. The inspector controls size, opacity, fade, volume and stacking. Drag its timeline block to change when it appears, or trim the edges. |
 | Audio | Adjust narration volume, mute narration, silence a selected interval, or split, move, trim, fade and delete audio independently. Select an imported video and choose **Detach audio** to move its soundtrack to this track. |
 
-The editor waits for narration before starting the camera preview and adjusts picture timing as it plays. If voice still trails the picture in the recording, open **Audio → Voice sync** and click **Earlier** once for 50 ms. Use **Later** for a voice that arrives too soon. The slider moves in 10 ms steps up to half a second in either direction. **Reset** restores original timing.
+Use the zoom buttons or slider to magnify the timeline up to 64×. Scroll over the tracks to move horizontally or hold Ctrl (⌘ on Mac) while scrolling to zoom around the pointer. **Fit timeline to window** shows the whole recording. Zoom leaves the video and export length unchanged.
+
+The editor draws the waveform from the saved narration using the same timestamps as export. Long recordings may take a moment to show the waveform. The camera preview follows narration during playback. If voice still trails the picture in the recording, open **Audio → Voice sync** and click **Earlier** once for 50 ms. Use **Later** for a voice that arrives too soon. The slider moves in 10 ms steps up to half a second in either direction. **Reset** restores original timing.
 
 The adjustment affects the recorded narration mix, including any slide sound captured with it, in both preview and export. It leaves imported audio tracks and source files unchanged. Speech shifted outside a recording or cut is clipped, and the opposite edge is padded with silence. Check the edges before exporting. Leave **Voice sync** at **Original** if the export already sounds right.
 

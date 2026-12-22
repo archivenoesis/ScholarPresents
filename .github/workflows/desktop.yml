@@ -132,7 +132,9 @@ jobs:
               esac
               gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "Camera preview now waits for narration and follows its timing. If a recording still has late speech, choose Audio → Voice sync → Earlier for a 50 ms adjustment. The slider offers 10 ms steps. Manual corrections apply to preview and export, and Reset restores the original timing. Existing recordings keep their original timing by default.
+                --notes "Studio starts with the camera and microphone enabled and shows a private live microphone waveform. The editor draws narration peaks from the saved sound. Zoom up to 64× and scroll the timeline without changing duration.
+
+          Unused takes now expire after three hours. Use the bookmark beside Delete in Take history to keep a take. Active and saved takes stay protected. Older history gets three hours from the first time you open the recording in this version.
 
           $note
 

@@ -27,9 +27,11 @@ const updater=updates.controller({
   }
 })
 const {validId,recycleRecording}=require('./recordings.cjs')
+const {archiveTimers,discard}=require('./history.cjs')
+const archives=archiveTimers(project,saveProject)
 let recycling=false
 const videoPath = id => path.join(folder, id + '.webm')
-const dataPath = id => path.join(folder, id + '.scholar.json')
+const dataPath = (id,dir) => path.join(dir, id + '.scholar.json')
 const assets = id => path.join(folder, id + '.assets')
 const assetTypes = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp',
   webm:'video/webm', mp4:'video/mp4', mov:'video/quicktime', m4v:'video/mp4' }
@@ -103,17 +105,17 @@ async function streamFile(request,source,mime) {
   return new Response(Readable.toWeb(stream), { status: range ? 206 : 200, headers })
 }
 
-async function saveProject(data) {
-  const file = dataPath(data.id)
+async function saveProject(data,dir=folder) {
+  const file = dataPath(data.id,dir)
   const temp = file + '.' + randomUUID()
   await fs.writeFile(temp, JSON.stringify(data, null, 2), { flag: 'wx' })
   await fs.rename(temp, file)
 }
 
-async function project(id) {
+async function project(id,dir=folder) {
   if (!validId(id)) throw Error('Invalid recording.')
-  const data = JSON.parse(await fs.readFile(dataPath(id), 'utf8'))
-  await fs.access(videoPath(id))
+  const data = JSON.parse(await fs.readFile(dataPath(id,dir), 'utf8'))
+  await fs.access(path.join(dir,id+'.webm'))
   if (data.id !== id || !Array.isArray(data.markers) || !Array.isArray(data.cuts)) throw Error('Invalid project.')
   return data
 }
@@ -233,6 +235,7 @@ const actions = {
         warning='The slides opened, but the embedded videos could not be read. Check the saved PowerPoint copy and available disk space.'
       }
     }
+    archives.watch(folder,active)
     folder=id===null?rootFolder:library.workspace(id)
     currentProject=id
     active=null
@@ -242,6 +245,7 @@ const actions = {
     if(sink || recycling || id===currentProject) throw Error('Close the project first.')
     recycling=true
     try {
+      await archives.stopFolder(library.workspace(id))
       await library.remove(id)
       deckKeys.delete(id)
     } finally { recycling=false }
@@ -263,7 +267,9 @@ const actions = {
     const items = []
     for (const name of names) {
       try {
-        const { id, name: title, duration, created } = await project(name.slice(0, -13))
+        const data=await project(name.slice(0, -13))
+        const { id, name: title, duration, created } = data
+        if(active?.id!==id) archives.watch(folder,data)
         items.push({ id, name: title, duration, created })
       } catch { /* Ignore unrelated or incomplete files. */ }
     }
@@ -273,6 +279,7 @@ const actions = {
     if(sink || recycling) throw Error('Finish the current operation first.')
     recycling=true
     try {
+      await archives.stop(folder,id)
       await project(id)
       await recycleRecording(folder,id,file=>shell.trashItem(file))
       if(active?.id===id) active=null
@@ -280,7 +287,10 @@ const actions = {
   },
   async load(id) {
     if (sink) throw Error('Finish the current recording or export first.')
-    active = await project(id)
+    await archives.stop(folder,id)
+    const next=await project(id)
+    if(active?.id!==id) archives.watch(folder,active)
+    active=next
     return active
   },
   async begin(name,notesKey,parent,append=false) {
@@ -356,6 +366,7 @@ const actions = {
     sink = null
     if(take?.uid) return {uid:take.uid, created:take.created, duration, layers, markers}
     if (take) {
+      archives.watch(folder,active)
       active = { ...take, duration, markers, layers }
       await saveProject(active)
       return active
@@ -378,13 +389,8 @@ const actions = {
     active = data
   },
   async discardVersion(id,uid) {
-    if(active?.id!==id || !/^[a-f0-9-]{36}$/.test(uid) || !validId(id)) throw Error('Invalid take.')
-    if(JSON.stringify(active).includes(uid)) throw Error('This recording is still in use.')
-    const slides=(await fs.readdir(assets(id))).filter(file=>file.startsWith(uid+'-') && /^-\d+\.png$/.test(file.slice(uid.length)))
-    for(const file of slides) await fs.unlink(path.join(assets(id),file))
-    for (const ext of ['.webm','.cam.webm','.png']) {
-      await fs.unlink(path.join(assets(id),uid+ext)).catch(err=>{if(err.code!=='ENOENT') throw err})
-    }
+    if(active?.id!==id) throw Error('Invalid take.')
+    await discard(folder,active,uid)
   },
   async beginExport() {
     if (!active) throw Error('Open a recording first.')

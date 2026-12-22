@@ -9,7 +9,7 @@ async function run() {
   fs.mkdirSync(results,{recursive:true})
   const data = fs.mkdtempSync(path.join(results,'packaged-'))
   const executablePath = path.resolve(process.argv[2] || 'dist/win-unpacked/ScholarPresents.exe')
-  const app = await electron.launch({ executablePath, args:['--user-data-dir='+data,'--disable-gpu'] })
+  const app = await electron.launch({ executablePath, args:['--user-data-dir='+data,'--disable-gpu','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'] })
   try {
     const page = await app.firstWindow()
     await page.click('#trySample')

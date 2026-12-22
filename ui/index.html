@@ -147,6 +147,10 @@
           <small>Turn on the mic to check your input level.</small>
         </div>
       </div>
+      <div id="micMonitor" data-level="off" title="Microphone level in dBFS. Amber is loud, red is near clipping.">
+        <canvas id="micWave" width="224" height="62" aria-hidden="true"></canvas>
+        <span id="micReading" role="meter" aria-label="Microphone peak" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60">Off</span>
+      </div>
       <div class="device">
         <button id="cam" aria-pressed="false"><i data-lucide="video-off"></i>Camera off</button>
         <button class="arrow" id="camMenu" title="Camera settings" aria-label="Camera settings"><i data-lucide="chevron-up"></i></button>
@@ -222,7 +226,8 @@
       </div>
       <div class="row zoom">
         <button id="minus" title="Zoom out" aria-label="Zoom out"><i data-lucide="zoom-out"></i></button>
-        <input type="range" id="zoom" min="1" max="16" step=".25" value="1" aria-label="Timeline zoom">
+        <input type="range" id="zoom" min="1" max="64" step=".25" value="1" aria-label="Timeline zoom" title="Zoom timeline without changing video duration">
+        <output id="zoomValue" for="zoom">1×</output>
         <button id="plus" title="Zoom in" aria-label="Zoom in"><i data-lucide="zoom-in"></i></button>
         <button id="fit" title="Fit timeline to window" aria-label="Fit timeline to window"><i data-lucide="scan"></i></button>
       </div>
@@ -235,7 +240,7 @@
         <button data-track="overlays"><i data-lucide="layers"></i>Overlay</button>
         <button data-track="audio"><i data-lucide="audio-lines"></i>Audio</button>
       </div>
-      <div id="scroll">
+      <div id="scroll" tabindex="0" aria-label="Timeline tracks" title="Scroll to pan. Ctrl or ⌘ + scroll to zoom.">
         <div id="timeline">
           <div id="ruler"></div>
           <div class="lane" id="videoLane"></div>
@@ -301,7 +306,7 @@
 </dialog>
 <dialog id="takeHistory">
   <div class="info"><h2 id="historyTitle"></h2><button id="historyClose" class="square" aria-label="Close"><i data-lucide="x"></i></button></div>
-  <p>Choose a recording for this clip. Other versions stay here until you remove them.</p>
+  <p>Unused takes expire after 3 hours. Select the bookmark to keep a take. Takes in use stay safe.</p>
   <div id="historyList"></div>
 </dialog>
 <dialog id="removeTake"><h2>Remove this recording?</h2><p id="removeMessage"></p><div class="info"><button id="keepTake" class="outline">Cancel</button><button id="confirmRemove" class="danger">Delete from history</button></div></dialog>

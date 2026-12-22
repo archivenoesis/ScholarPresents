@@ -7,7 +7,7 @@ camera.playsInline = true
 const overlay = $('overlay')
 const streams = {}
 let context, destination, analyser, input
-const samples = new Uint8Array(256)
+const samples = new Float32Array(2048)
 export async function audioTrack() {
   if (!context) {
     context = new AudioContext({ sampleRate: 48000 })
@@ -40,6 +40,7 @@ function indicator(kind, on) {
   const id = audio ? 'mic' : 'cam'
   label(id, (audio ? 'Mic' : 'Video') + (on ? '' : 'Off'), (audio ? 'Mic' : 'Camera') + (on ? ' on' : ' off'))
   $(id).setAttribute('aria-pressed', on)
+  $(id).title=$(id).textContent
 }
 
 function disconnect(kind) {
@@ -52,6 +53,7 @@ function disconnect(kind) {
     input?.disconnect()
     input = null
     $('level').value = 0
+    resetMeter()
   }
   indicator(kind, false)
 }
@@ -74,11 +76,41 @@ async function refresh(kind) {
 }
 
 let generation = 0
-async function toggle(kind, replace = false) {
+const wanted={audio:true,video:true}
+const opening={}
+let studioActive=false
+function startDevice(kind) {
+  if(opening[kind]) return opening[kind]
+  const request=openDevice(kind).finally(()=>{
+    if(opening[kind]===request) delete opening[kind]
+  })
+  opening[kind]=request
+  return request
+}
+export function devicesReady() {return Promise.all(Object.values(opening))}
+
+// Only a visible recording workspace should acquire devices. Returning
+// from editing restores the user's choices without leaving streams open.
+function syncDevices() {
+  if($('studio').hidden || $('projects').open || $('takes').open ||
+    (document.body.classList.contains('blank') && !document.body.classList.contains('retaking'))) {
+    if(studioActive) shutDown()
+    return
+  }
+  if(studioActive || $('busy').open) return
+  studioActive=true
+  for(const kind of ['audio','video']) if(wanted[kind]) startDevice(kind)
+}
+const visibility=new MutationObserver(syncDevices)
+for(const id of ['studio','projects','takes','busy']) {
+  visibility.observe($(id),{attributes:true,attributeFilter:['hidden','open']})
+}
+visibility.observe(document.body,{attributes:true,attributeFilter:['class']})
+
+async function openDevice(kind) {
   const audio = kind === 'audio'
   const button = $(audio ? 'mic' : 'cam')
   const select = $(kind + 'Input')
-  if (streams[kind] && !replace) return disconnect(kind)
   button.disabled = select.disabled = true
   const token = generation
   let stream
@@ -87,6 +119,7 @@ async function toggle(kind, replace = false) {
     const constraints = audio ? { echoCancellation: true } : { width: { ideal: Math.round(height*16/9) }, height: { ideal: height }, frameRate:{ideal:24} }
     if (select.value) constraints.deviceId = { exact: select.value }
     if (audio) await audioTrack()
+    if (token !== generation) return
     stream = await navigator.mediaDevices.getUserMedia({ [kind]: constraints })
     if (token !== generation) return stream.getTracks().forEach(t => t.stop())
     disconnect(kind)
@@ -102,6 +135,7 @@ async function toggle(kind, replace = false) {
     } else {
       camera.srcObject = stream
       await camera.play()
+      if(token!==generation || streams.video!==stream) return
       $('cameraInfo').textContent='Webcam input '+camera.videoWidth+' × '+camera.videoHeight+'. Quality is limited by the input.'
       overlay.hidden = false
     }
@@ -115,21 +149,29 @@ async function toggle(kind, replace = false) {
       ? device + ' permission denied. Check your system privacy settings, then try again.'
       : device + ' unavailable. Check the selected device, close other apps using it and try again.')
     select.value = ''
-  } finally { button.disabled = select.disabled = false }
+  } finally { if(token===generation) button.disabled = select.disabled = false }
 }
 
 for (const [id,kind] of [['mic','audio'],['cam','video']]) {
-  $(id).onclick = () => toggle(kind)
+  $(id).onclick = () => {
+    wanted[kind]=!streams[kind]
+    if(!wanted[kind]) disconnect(kind)
+    else startDevice(kind)
+  }
   $(id + 'Menu').onclick = () => {
     const settings = $(kind + 'Settings')
     settings.hidden = !settings.hidden
     if (!settings.hidden) refresh(kind).catch(() => notify('Could not list devices.'))
   }
-  $(kind + 'Input').onchange = () => { if (streams[kind]) toggle(kind, true) }
+  $(kind + 'Input').onchange = () => { if (streams[kind]) startDevice(kind) }
 }
 
 export function shutDown() {
   generation++
+  studioActive=false
+  delete opening.audio
+  delete opening.video
+  for(const id of ['mic','cam','audioInput','videoInput']) $(id).disabled=false
   releaseDevices()
   context?.suspend()
 }
@@ -147,7 +189,7 @@ for(const [key,name] of shapes) $('shape').add(new Option(name,key))
 $('cameraQuality').value=localStorage.cameraQuality || '480'
 $('cameraQuality').onchange=()=>{
   localStorage.cameraQuality=$('cameraQuality').value
-  if(streams.video) toggle('video',true)
+  if(streams.video) startDevice('video')
 }
 const shape=()=>$('shape').value
 function position(rect) {
@@ -179,12 +221,45 @@ overlay.onkeydown = e => {
   position({ x: box.x + delta[0]*.015, y: box.y + delta[1]*.015, width: box.width + (delta[2] || 0)*.015 })
 }
 
-export function level() {
-  if (!input) return 0
-  analyser.getByteTimeDomainData(samples)
-  let peak = 0
-  for (const value of samples) peak = Math.max(peak,Math.abs(value-128))
-  return peak
+const monitor=$('micMonitor'),readout=$('micReading'),wave=$('micWave')
+const pen=wave.getContext('2d'),bars=new Float32Array(38)
+let peak=0,held=0,nextReading=0
+function resetMeter() {
+  peak=held=nextReading=0
+  bars.fill(0)
+  pen.clearRect(0,0,wave.width,wave.height)
+  monitor.dataset.level='off'
+  readout.textContent='Off'
+  readout.setAttribute('aria-valuenow','-60')
+  readout.setAttribute('aria-valuetext','Microphone off')
+}
+export function level() {return Math.min(128,Math.round(peak*128))}
+export function updateMeter() {
+  if(!input) return
+  analyser.getFloatTimeDomainData(samples)
+  peak=0
+  for(let i=0;i<samples.length;i++) peak=Math.max(peak,Math.abs(samples[i]))
+  if(!streams.audio.active || streams.audio.getAudioTracks()[0].muted) peak=0
+  held=Math.max(held,peak)
+  const now=performance.now()
+  if(now>=nextReading) {
+    const db=Math.min(0,Math.round(20*Math.log10(held)))
+    readout.textContent=db < -60?'Quiet':db+' dB'
+    readout.setAttribute('aria-valuenow',String(Math.max(-60,db)))
+    readout.setAttribute('aria-valuetext',db < -60?'Quiet':db+' dBFS')
+    monitor.dataset.level=db>=-1?'clip':db>=-6?'high':'live'
+    $('level').value=held
+    nextReading=now+200
+    held=0
+  }
+  bars.copyWithin(0,1)
+  bars[bars.length-1]=peak
+  pen.clearRect(0,0,wave.width,wave.height)
+  for(let i=0;i<bars.length;i++) {
+    const p=bars[i],h=Math.min(60,Math.max(3,Math.round(60*Math.sqrt(p))))
+    pen.fillStyle=p>=.89?'#d72e54':p>=.5?'#cc7a08':p<.001?'#9fcfc5':'#11866e'
+    pen.fillRect(i*6,(wave.height-h)/2,4,h)
+  }
 }
 
 export function cameraState() {
@@ -201,10 +276,6 @@ export function captureCamera(c,visible) {
 }
 
 export function composite(c) {
-  if (input && !$('audioSettings').hidden) {
-    analyser.getByteTimeDomainData(samples)
-    $('level').value = Math.max(...samples) / 128 - 1
-  }
   if (!streams.video || camera.readyState < 2) return
   const x = box.x * c.canvas.width, y = box.y * c.canvas.height
   const w = box.width * c.canvas.width, h = box.height * c.canvas.height
