@@ -153,7 +153,9 @@ async function run() {
     assert((await read())[1][1].sound)
     await inline.click()
     const layout=await read()
-    await seek(.35)
+    // At small widths the paused thumb can already cover 35%. Drag it
+    // explicitly here. The fullscreen checks below also test track clicks.
+    await seek(.35,true)
     assert(Math.abs(await progress()-.35)<.035)
     assert.deepEqual(await read(),layout)
     await page.keyboard.press('f')
