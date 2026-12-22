@@ -1,6 +1,6 @@
 import { $, label, during, notify, problem } from './common.mjs'
 import { timecode, clamp, cameraBox, shapes, shapeOf } from '/shared/model.mjs'
-import { key, newEdit, endOf, contains, scene, ripple, splitTrack, mergeTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence, narrationWindows } from '/shared/timeline.mjs'
+import { key, newEdit, endOf, contains, scene, ripple, splitTrack, mergeTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence, narrationWindows, sourceSpans } from '/shared/timeline.mjs'
 import { exportTake, inspectMedia } from './media.mjs'
 import { shutDown } from './devices.mjs'
 import { prepareSlide } from './slide-media.mjs'
@@ -34,7 +34,7 @@ function mode(editing) {
   $('studioTab').classList.toggle('chosen',!editing)
   $('editorTab').classList.toggle('chosen',editing)
   $('open').hidden=editing
-  $('export').hidden=$('exportQuality').hidden=!editing
+  $('export').hidden=$('exportQuality').hidden=$('exportMode').hidden=!editing
   if(editing) {
     shutDown()
     if (preview) {preview.request();notesFor(take.notesKey || take.id,current().clip.slide)}
@@ -172,6 +172,7 @@ export function showEditor(project) {
   preview?.close()
   take=project
   $('exportQuality').value=project.layers?.height || 720
+  $('exportMode').value='fast'
   history=project.edit ? {past:project.edit.past,future:project.edit.future} :
     {past:project.cuts.map((_,i)=>newEdit(project,project.cuts.slice(0,i))).slice(-30),future:[]}
   edit=project.edit?.current ?? newEdit(take)
@@ -360,7 +361,7 @@ $('split').onclick=()=>mutate(()=>{
   selectedId=parts[1].id
 })
 $('merge').onclick=()=>mutate(()=>{
-  selectedId=mergeTrack(edit[track],selectedId,preview.time,track==='video'?take.versions:null).id
+  selectedId=mergeTrack(edit[track],selectedId,preview.time,track==='video'?take.versions:null,track).id
 })
 function block(which,c,title,part) {
   const node=create('div','clip')
@@ -383,6 +384,21 @@ function block(which,c,title,part) {
   if(which==='audio' && (!c.gain || (isVoice(c) && (edit.mute || !edit.volume)))) node.classList.add('muted')
   $(which+'Lane').append(node)
   return node
+}
+function cameraStrips(c,states) {
+  const end=c.offset+c.length
+  let firstOn=null
+  for(let j=indexAt(states,c.offset,'time');j<states.length && states[j].time<end;j++) {
+    const from=Math.max(c.offset,states[j].time), to=Math.min(end,states[j+1]?.time??end)
+    if(!states[j].visible || from>=to) continue
+    firstOn??=from
+    if(!states[j+1]?.visible || to>=end) {
+      const strip=block('camera',{...c,start:c.start+firstOn-c.offset,length:to-firstOn},'Camera')
+      strip.dataset.key='camera-'+c.id
+      strip.classList.toggle('muted',c.hideCamera ?? edit.hideCamera)
+      firstOn=null
+    }
+  }
 }
 function renderTimeline() {
   const total=preview.length
@@ -425,18 +441,7 @@ function renderTimeline() {
     }
     if(!c.slide) continue
     const states=layerData(take,c)?.camera || []
-    let firstOn=null
-    for(let j=indexAt(states,c.offset,'time');j<states.length && states[j].time<c.offset+c.length;j++) {
-      const from=Math.max(c.offset,states[j].time), to=Math.min(c.offset+c.length,states[j+1]?.time??(c.offset+c.length))
-      if(!states[j].visible || from>=to) continue
-      firstOn??=from
-      if(!states[j+1]?.visible || to>=c.offset+c.length) {
-        const strip=block('camera',{...c,start:c.start+firstOn-c.offset,length:to-firstOn},'Camera')
-        strip.dataset.key='camera-'+c.id
-        strip.classList.toggle('muted',c.hideCamera ?? edit.hideCamera)
-        firstOn=null
-      }
-    }
+    for(const span of sourceSpans(c)) cameraStrips(span,states)
   }
   const windows=narrationWindows(edit)
   for(const group of ['overlays','audio']) {
@@ -821,6 +826,7 @@ function inspector() {
     add('h3',c?.slide?'Slide '+c.slide:'Inserted video')
     if(!c) return
     add('p',(c.name?c.name+' · ':'')+fmt(c.start)+' – '+fmt(endOf(c)))
+    if(c.jumps) add('p','Merged from '+(c.jumps.length+1)+' sections. Playback skips the cut footage.')
     if(!c.slide) {
       if(c.audio) gain('Video volume',c)
       fade(c)
@@ -1007,7 +1013,7 @@ $('export').onclick=()=>{
       const file=await exportTake(take,edit,edit.changed,controller.signal,fraction=>{
         $('cancelExport').hidden=fraction==null
         $('message').textContent=fraction==null?'Copying original video…':'Exporting video… '+Math.floor(fraction*100)+'%'
-      },Number($('exportQuality').value))
+      },Number($('exportQuality').value),$('exportMode').value)
       if(file) notify('Exported '+file.video+' and '+file.markers+'.')
     } finally { $('cancelExport').hidden=true }
   })

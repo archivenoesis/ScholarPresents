@@ -1,5 +1,24 @@
-#quality,#exportQuality{width:auto;max-width:145px;margin:0;font-size:12px;background:white;padding:8px}
+#quality,#exportQuality,#exportMode{width:auto;max-width:145px;margin:0;font-size:12px;background:white;padding:8px}
+#exportMode,#exportQuality{border:1px solid var(--edge);border-radius:8px;height:39px}
+@media(max-width:1090px){
+  header:has(#export:not([hidden])) button{padding:0 8px}
+  header:has(#export:not([hidden])) .row{gap:5px}
+}
 #videoSettings{max-height:calc(100vh - 155px);overflow-y:auto}
+.device #phoneCamera{background:var(--tint);color:var(--purple);height:34px;margin-top:-6px;font-size:13px}
+.device #phoneCamera:hover{background:#e1dcff}
+#cameraInfo,#projectStatus{overflow-wrap:anywhere}
+#phoneSetup{width:458px;font-size:13px;max-height:94vh;overflow:auto}
+#phoneTitle svg{color:var(--purple)}
+#phoneMethods{background:var(--bg);padding:4px;border-radius:11px}
+#phoneMethods button{flex:1;height:34px}
+#phoneSetup ol{line-height:1.55;padding-left:21px}
+#phoneSetup li+li{margin-top:7px}
+#phoneSetup li::marker{color:var(--purple);font-weight:650}
+#phoneSetup label{display:block;margin:18px 0 7px;font-weight:600}
+#phoneInput{margin:0;min-width:0;height:38px}
+#phoneSetup .outline{height:37px;padding:0 12px}
+#phoneStatus{min-height:20px;margin:8px 0 18px}
 .retaking #studio aside,.retaking .step,.retaking #sample,.retaking #open,.retaking #library,.retaking #focus,.retaking #scriptButton{display:none}
 .appending :is(#open,#library,#focus,#sample){display:none}
 .appending #takeBar{padding:3px 0}

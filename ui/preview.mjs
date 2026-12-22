@@ -64,14 +64,17 @@ export class Preview {
     node.used=true
     return node
   }
-  followVideo(node,time,still=false) {
+  followVideo(node,time,still=false,sourceOffset) {
     // A muted camera decoder can start before the audio device has even
     // played a sample. Hold its first frame until narration advances.
     const moving=this.running && !still && !this.waitingForAudio
     const t=Math.min(time,Number.isFinite(node.duration)?Math.max(0,node.duration-.002):time)
     const drift=node.currentTime-t
     if(node.readyState>=1 && !node.seeking) {
-      if(Math.abs(drift)>(moving ? .12 : .001)) node.currentTime=t
+      // Even a short cut can be smaller than normal playback drift.
+      const cut=sourceOffset!=null && Math.abs(node.timelineOffset-sourceOffset)>.00001
+      node.timelineOffset=sourceOffset
+      if(Math.abs(drift)>(moving && !cut ? .12 : .001)) node.currentTime=t
       // Correct small differences on the muted picture only. Repeated
       // seeks here cause jumps, and must never interrupt narration.
       const base=this.clock?.node.playbackRate || 1
@@ -162,7 +165,8 @@ export class Preview {
       } else {
         const key=item.slot==='camera'||item.slot==='base'||(item.slot==='next' && item.file!==s.clip.file && item.file) ? (item.file||'base') : item.slot
         const node=this.element(key,item.file)
-        const video=this.followVideo(node,item.time,item.still)
+        const recorded=item.slot==='camera' || item.slot==='base' || item.slot.startsWith('page-')
+        const video=this.followVideo(node,item.time,item.still,recorded?s.source-s.t:undefined)
         if (!node.seeking && video) images[item.slot]=video
         else loaded=false
       }

@@ -50,6 +50,7 @@ function disconnect(kind) {
   if (kind === 'video') {
     camera.srcObject = null
     overlay.hidden = true
+    $('cameraInfo').textContent='Actual detail depends on your webcam.'
   } else {
     input?.disconnect()
     input = null
@@ -66,14 +67,15 @@ export function releaseDevices() {
 
 async function refresh(kind) {
   const select = $(kind + 'Input')
+  const devices = await navigator.mediaDevices.enumerateDevices()
   const current = select.value
   select.replaceChildren(new Option('System default', ''))
-  const devices = await navigator.mediaDevices.enumerateDevices()
   for (const d of devices.filter(d => d.kind === kind + 'input' && d.deviceId && d.deviceId !== 'default')) {
     select.add(new Option(d.label || 'Device ' + select.length, d.deviceId))
   }
   select.value = current
   if (select.selectedIndex === -1) select.selectedIndex = 0
+  if(kind==='video' && $('phoneSetup').open) updatePhones(select)
 }
 
 let generation = 0
@@ -113,6 +115,7 @@ async function openDevice(kind) {
   const button = $(audio ? 'mic' : 'cam')
   const select = $(kind + 'Input')
   button.disabled = select.disabled = true
+  if(!audio) $('phoneCamera').disabled=true
   const token = generation
   let stream
   try {
@@ -127,6 +130,8 @@ async function openDevice(kind) {
     streams[kind] = stream
     stream.getTracks()[0].onended = () => {
       if (streams[kind] !== stream) return
+      // An unplugged external camera must not silently fall back to another.
+      if(!audio) wanted.video=false
       disconnect(kind)
       notify('Device disconnected. Choose a device and turn it on again.')
     }
@@ -137,20 +142,95 @@ async function openDevice(kind) {
       camera.srcObject = stream
       await camera.play()
       if(token!==generation || streams.video!==stream) return
-      $('cameraInfo').textContent='Webcam input '+camera.videoWidth+' × '+camera.videoHeight+'. Quality is limited by the input.'
+      const name=stream.getVideoTracks()[0].label || 'Webcam'
+      $('cameraInfo').textContent=name+' · '+camera.videoWidth+' × '+camera.videoHeight
       overlay.hidden = false
     }
     indicator(kind, true)
-    await refresh(kind)
+    await refresh(kind).catch(()=>notify('Could not refresh the device list.'))
+    return streams[kind]===stream && stream.active
   } catch (error) {
     if (token !== generation) return
     if (streams[kind] === stream) disconnect(kind)
     const device = audio ? 'Microphone' : 'Camera'
-    notify(error.name === 'NotAllowedError'
+    const message=error.name === 'NotAllowedError'
       ? device + ' permission denied. Check your system privacy settings, then try again.'
-      : device + ' unavailable. Check the selected device, close other apps using it and try again.')
-    select.value = ''
-  } finally { if(token===generation) button.disabled = select.disabled = false }
+      : device + ' unavailable. Check the selected device, close other apps using it and try again.'
+    if(!audio && $('phoneSetup').open) $('phoneStatus').textContent=message
+    else notify(message)
+    if(!audio && !streams.video && select.value) wanted.video=false
+    select.value = streams[kind]?.getTracks()[0].getSettings().deviceId || ''
+  } finally {
+    if(token===generation) {
+      button.disabled = select.disabled = false
+      if(!audio) $('phoneCamera').disabled=false
+    }
+  }
+}
+
+// USB webcam mode and Windows connected cameras both expose a normal
+// video input. Never guess a phone from its name or switch on hot-plug.
+const phone=$('phoneSetup'), phoneInput=$('phoneInput'), phoneStatus=$('phoneStatus')
+function updatePhones(select) {
+  const chosen=phoneInput.value
+  phoneInput.replaceChildren(new Option('Select your phone',''))
+  for(const option of select.options) {
+    if(option.value) phoneInput.add(new Option(option.text,option.value))
+  }
+  phoneInput.value=chosen
+  if(phoneInput.selectedIndex<0) phoneInput.selectedIndex=0
+  phoneSelection()
+}
+function phoneSelection() {
+  $('usePhone').disabled=!phoneInput.value || phoneInput.disabled
+  phoneStatus.textContent=phoneInput.value?'Check the live picture in Studio after switching.':
+    phoneInput.length>1?'Choose your phone from the list of cameras.':'No cameras found. Check the connection and camera permissions, then refresh.'
+}
+phoneInput.onchange=phoneSelection
+function refreshPhones() {
+  refresh('video').catch(()=>{phoneStatus.textContent='Could not list cameras. Check camera permissions and try again.'})
+}
+navigator.mediaDevices.addEventListener('devicechange',()=>{
+  if(phone.open || !$('videoSettings').hidden) refreshPhones()
+})
+$('phoneCamera').onclick=()=>{
+  $('videoSettings').hidden=true
+  $('phoneMethods').hidden=$('wirelessHint').hidden=!studio.windows
+  phoneInput.replaceChildren(new Option('Checking cameras…',''))
+  $('usePhone').disabled=true
+  phoneStatus.textContent=''
+  phone.showModal()
+  refreshPhones()
+}
+function phoneMethod(wireless) {
+  $('phoneUsb').setAttribute('aria-pressed',String(!wireless))
+  $('phoneWireless').setAttribute('aria-pressed',String(wireless))
+  $('usbSteps').hidden=wireless
+  $('wirelessSteps').hidden=!wireless
+}
+$('phoneUsb').onclick=()=>phoneMethod(false)
+$('phoneWireless').onclick=()=>phoneMethod(true)
+$('mobileSettings').onclick=async()=>{
+  try {await studio.mobileSettings()}
+  catch {phoneStatus.textContent='Open Mobile devices manually in Windows Settings.'}
+}
+$('refreshPhones').onclick=refreshPhones
+$('closePhone').onclick=()=>phone.close()
+phone.oncancel=e=>{if(phoneInput.disabled) e.preventDefault()}
+$('usePhone').onclick=async()=>{
+  if(!phoneInput.value) return
+  $('videoInput').value=phoneInput.value
+  if(!$('videoInput').value) return refreshPhones()
+  phoneInput.disabled=$('refreshPhones').disabled=$('closePhone').disabled=$('usePhone').disabled=true
+  phoneStatus.textContent='Connecting… Check your phone for a permission request.'
+  const connected=await startDevice('video')
+  phoneInput.disabled=$('refreshPhones').disabled=$('closePhone').disabled=false
+  $('usePhone').disabled=!phoneInput.value
+  if(connected) {
+    wanted.video=true
+    phone.close()
+    notify('Camera connected. '+$('cameraInfo').textContent)
+  }
 }
 
 for (const [id,kind] of [['mic','audio'],['cam','video']]) {
@@ -172,7 +252,7 @@ export function shutDown() {
   studioActive=false
   delete opening.audio
   delete opening.video
-  for(const id of ['mic','cam','audioInput','videoInput']) $(id).disabled=false
+  for(const id of ['mic','cam','audioInput','videoInput','phoneCamera']) $(id).disabled=false
   releaseDevices()
   context?.suspend()
 }

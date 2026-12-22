@@ -153,6 +153,10 @@ async function abort() {
 const actions = {
   appVersion() {return updates.current},
   isFullScreen() {return window.isFullScreen()},
+  async mobileSettings() {
+    if(process.platform!=='win32') throw Error('Mobile devices settings require Windows.')
+    await shell.openExternal('ms-settings:mobile-devices')
+  },
   checkUpdates:()=>updater.check(),
   downloadUpdate:()=>updater.download(),
   async installUpdate() {
@@ -365,22 +369,23 @@ const actions = {
     } catch(error) {if(!take.append || error.code!=='EEXIST') throw error}
   },
   async write(position, data, camera = false) {
-    if (!sink || !Number.isSafeInteger(position) || position < 0 || !(data instanceof Uint8Array)) throw Error('Invalid video data.')
+    if (!sink || !Number.isSafeInteger(position) || position < 0 || !(data instanceof Uint8Array)) throw Error('Invalid media data.')
     const handle = camera ? sink.camera : sink.handle
     let offset = 0
     while (offset < data.length) {
       const { bytesWritten } = await handle.write(data, offset, data.length - offset, position + offset)
-      if (!bytesWritten) throw Error('No space to write video.')
+      if (!bytesWritten) throw Error('No space to write the recording.')
       offset += bytesWritten
     }
   },
   async finish(duration, markers, copyOriginal = false, layers = null) {
-    const { file, temp, handle, take } = sink
+    const { file, temp, handle, take, audioOnly } = sink
     await sink.camera?.close()
     await handle.close()
-    if (!take && copyOriginal && !active.cuts.length) await fs.copyFile(videoPath(active.id), temp)
+    if (!take && !audioOnly && copyOriginal && !active.cuts.length) await fs.copyFile(videoPath(active.id), temp)
     await fs.rename(temp, file)
     sink = null
+    if(audioOnly) return file
     if(take?.uid) return {uid:take.uid, created:take.created, duration, layers, markers}
     if (take) {
       archives.watch(folder,active)
@@ -408,6 +413,18 @@ const actions = {
   async discardVersion(id,uid) {
     if(active?.id!==id) throw Error('Invalid take.')
     await discard(folder,active,uid)
+  },
+  async beginAudio(ext) {
+    if(!['ogg','wav'].includes(ext)) throw Error('Choose Ogg or WAV audio.')
+    const {filePath}=await dialog.showSaveDialog(window,{
+      title:'Save microphone recording',defaultPath:path.join(app.getPath('music'),'Recording.'+ext),
+      filters:[{name:ext==='ogg'?'Ogg Opus audio':'WAV audio',extensions:[ext]}]
+    })
+    if(!filePath) return false
+    if(path.extname(filePath).toLowerCase()!=='.'+ext) throw Error('Choose a .'+ext+' filename.')
+    await openSink(filePath)
+    sink.audioOnly=true
+    return true
   },
   async beginExport() {
     if (!active) throw Error('Open a recording first.')

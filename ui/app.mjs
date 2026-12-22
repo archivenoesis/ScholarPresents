@@ -10,6 +10,7 @@ import { notesFor } from './notes.mjs'
 
 import './updates.mjs'
 import { setupHome } from './projects.mjs'
+import './audio-recorder.mjs'
 
 lucide.createIcons()
 const canvas = $('canvas')

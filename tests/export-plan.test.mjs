@@ -1,10 +1,24 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {newEdit,ripple,scene,splitTrack} from '../shared/timeline.mjs'
+import {newEdit,ripple,scene,splitTrack,mergeTrack} from '../shared/timeline.mjs'
 import {frameEnd,soundPlan,videoRanges} from '../shared/export-plan.mjs'
 
 const sample=()=>({duration:8,cuts:[],markers:[{slide:1,time:0},{slide:2,time:4}],
   layers:{camera:[{time:0,visible:false},{time:.3,visible:true,x:.1,y:.1,width:.2}]}})
+
+test('a single merged video still starts a new source range at each cut',()=>{
+  const take=sample(),edit=newEdit(take)
+  ripple(edit,1,2)
+  const c=mergeTrack(edit.video,edit.video[1].id,1)
+  edit.transition='wipe'
+  edit.seconds=.5
+  edit.overlays.push({type:'image',start:.75,length:.5})
+  assert.deepEqual([...videoRanges(edit,take)].filter(r=>r.clip===c).map(r=>[r.from,r.to,r.offset,r.copy]),[
+    [0,.75,0,true],[.75,1,.75,false],[1,1.25,2,false],[1.25,2.5,2.25,true],[2.5,3,3.5,false]
+  ])
+  assert(!soundPlan(edit,take).copy)
+  assert.deepEqual(soundPlan(edit,take).parts.map(c=>[c.start,c.offset,c.length]),[[0,0,1],[1,2,6]])
+})
 
 test('only overlay and transition intervals need fresh pictures on an unchanged slide',()=>{
   const take=sample(),edit=newEdit(take)

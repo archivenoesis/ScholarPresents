@@ -23,7 +23,7 @@ export function plan(s, layered) {
   }
   if (s.mix>0) {
     if(s.next.slide && (layered || s.next.version)) items.push({slot:'next',file:slideFile(s.next),image:true})
-    else items.push({slot:'next',file:s.next.file||null,time:s.next.offset+Math.min(.025,s.next.length/2),still:true})
+    else items.push({slot:'next',file:s.next.file||null,time:s.next.offset+Math.min(.025,(s.next.jumps?.[0].at??s.next.length)/2),still:true})
     addSlideItems(items,s.next,s.next.offset,'incoming-',s.incoming,true)
   }
   for (const layer of s.layers) items.push({slot:layer.id,file:layer.file,image:layer.type==='image',time:sourceTime(layer,s.t)})

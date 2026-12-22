@@ -132,11 +132,13 @@ jobs:
               esac
               gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "Faster exports automatically reuse unchanged footage at the recording resolution. Cuts, transitions and overlays only render the sections that need new frames. Unchanged soundtracks retain the original audio.
+                --notes "Record audio from Home without a deck or camera. Save a compact Ogg Opus file or an uncompressed WAV.
 
-          Pick from ten camera shapes in Studio and the editor, including oval, rounded square, arch, hexagon and diamond. Change the shape for one clip or the whole recording while keeping recorded camera movements.
+          In Studio, open Camera settings and choose Use phone camera. Use USB webcam mode on supported Android phones or connect wirelessly through Link to Windows on Windows 11.
 
-          Large PDFs load on demand. Repeat imports can reuse a verified PowerPoint conversion. Use Merge beside Split or press M to rejoin compatible video, audio or overlay pieces.
+          After cutting out the middle of a slide or inserted video, select either remaining piece and press M to merge. Playback and export skip the removed footage and sound. Use version 0.5.0 or later to reopen projects containing these merges.
+
+          Choose Smaller file to export with VP9 at your selected resolution. It takes longer and can change fine detail. Fast remains the default and reuses unchanged footage where possible.
 
           $note
 

@@ -6,7 +6,24 @@ export const endOf = clip => clip.start + clip.length
 export const duration = edit => endOf(edit.video.at(-1))
 export const contains = (c,t) => c.start <= t && endOf(c) > t
 export const assetUrl = (id, file) => 'studio://local/assets/' + id + '/' + file
-export const sourceTime = (c,t) => c.offset + Math.max(0,t-c.start)
+
+// A merged video stays one editable clip. Each jump is a position relative
+// to its start and the absolute source time to resume there.
+export function sourceTime(c,t) {
+  const local=Math.max(0,t-c.start)
+  if(!c.jumps?.length || local+1e-9<c.jumps[0].at) return c.offset+local
+  const jump=c.jumps[indexAt(c.jumps,local+1e-9,'at')]
+  return jump.offset+Math.max(0,local-jump.at)
+}
+
+// Decoders and camera strips need one continuous stretch at a time.
+export function sourceSpans(clip) {
+  if(!clip.jumps) return [clip]
+  const {jumps,...base}=clip
+  const starts=[{at:0,offset:clip.offset},...jumps]
+  return starts.map(({at,offset},i)=>({...base,start:clip.start+at,offset,
+    length:(starts[i+1]?.at??clip.length)-at}))
+}
 
 // All media times refer to the immutable original source, including split clips.
 export function newEdit(take, cuts = take.cuts) {
@@ -51,30 +68,45 @@ export function splitTrack(list, t) {
   const i = list.findIndex(c => c.start+.00001<t && endOf(c)>t+.00001)
   if (i<0) return false
   const c = list[i], head = t-c.start
-  list.splice(i,1,{...c,length:head},{...c,id:key(),start:t,offset:c.offset+head,length:c.length-head})
+  const left={...c,length:head},right={...c,id:key(),start:t,offset:sourceTime(c,t),length:c.length-head}
+  if(c.jumps) {
+    left.jumps=c.jumps.filter(j=>j.at<head-1e-9)
+    right.jumps=c.jumps.filter(j=>j.at>head+1e-9).map(j=>({...j,at:j.at-head}))
+    if(!left.jumps.length) delete left.jumps
+    if(!right.jumps.length) delete right.jumps
+  }
+  list.splice(i,1,left,right)
   return true
 }
 
 // Join at the nearest compatible edge, so Split followed by Merge works
 // from either half, including when there are several cuts in one source.
-export function mergeTrack(list,id,time,versions) {
+export function mergeTrack(list,id,time,versions,track) {
   const clip=list.find(item=>item.id===id)
   if(!clip) throw Error('Select one of the split clips first.')
-  const settings=({id,start,offset,length,...rest})=>JSON.stringify(rest)
+  const video=track ? track==='video' : !!clip.slide || (clip.file && clip.audio!=null && clip.x==null)
+  const settings=({id,start,offset,length,jumps,...rest})=>JSON.stringify(rest)
   const candidates=[]
   for(const other of list) {
     if(other===clip) continue
     const [left,right]=other.start<clip.start?[other,clip]:[clip,other]
-    if(Math.abs(endOf(left)-right.start)>.00001 ||
-       Math.abs(left.offset+left.length-right.offset)>.00001) continue
+    if(Math.abs(endOf(left)-right.start)>.00001) continue
     if(settings(left)!==settings(right)) continue
+    const gap=right.offset-sourceTime(left,endOf(left))
+    if(gap<-.00001 || (!video && gap>.00001)) continue
     // Deleting an independent slot would orphan its bookmarked history.
     if(!right.slot && versions?.[right.id]) continue
-    candidates.push({left,right,distance:Math.abs(time-right.start)})
+    candidates.push({left,right,gap,distance:Math.abs(time-right.start)})
   }
   candidates.sort((a,b)=>a.distance-b.distance)
-  if(!candidates.length) throw Error('Merge needs touching pieces of the same source with matching settings and no missing footage.')
-  const {left,right}=candidates[0]
+  if(!candidates.length) throw Error(video
+    ? 'Merge needs touching pieces from the same slide take or inserted video with matching settings.'
+    : 'Merge needs touching pieces with matching settings and continuous source time.')
+  const {left,right,gap}=candidates[0]
+  const jumps=[...(left.jumps||[])]
+  if(gap>.00001) jumps.push({at:left.length,offset:right.offset})
+  for(const jump of right.jumps||[]) jumps.push({...jump,at:left.length+jump.at})
+  if(jumps.length) left.jumps=jumps
   left.length=endOf(right)-left.start
   list.splice(list.indexOf(right),1)
   return left
@@ -133,7 +165,8 @@ export function cameraAt(take, edit, clip, time) {
 
 export function fadeAt(clip,t) {
   if (!clip.fade) return 1
-  return clamp(Math.min(t-clip.start,endOf(clip)-t)/Math.min(clip.fade,clip.length/2),0,1)
+  const span=clip.fadeWindow??clip
+  return clamp(Math.min(t-span.start,endOf(span)-t)/Math.min(clip.fade,span.length/2),0,1)
 }
 
 // The recording clock excludes whole-session pauses. Individual slide videos
@@ -195,17 +228,19 @@ export function audioParts(edit) {
   const windows=narrationWindows(edit)
   return [
     ...edit.audio.map(c=>({...(windows.get(c.id)??c),volume:!isVoice(c) ? c.gain : edit.mute ? 0 : edit.volume*c.gain})),
-    ...[...edit.video,...edit.overlays].filter(c=>c.file && c.audio).map(c=>({...c,volume:c.gain}))
+    ...[...edit.video,...edit.overlays].filter(c=>c.file && c.audio).flatMap(c=>
+      sourceSpans(c).map(part=>c.jumps && c.fade ? {...part,volume:c.gain,fadeWindow:c} : {...part,volume:c.gain}))
   ].filter(c=>c.volume>0 && c.length>0)
 }
 
 export function detachAudio(edit,clip) {
   if (!clip.audio) throw Error('This clip has no attached audio.')
-  const sound={id:key(),file:clip.file,name:clip.name,start:clip.start,offset:clip.offset,
-    length:clip.length,limit:clip.limit,gain:clip.gain,fade:clip.fade}
+  const parts=sourceSpans(clip).map(({start,offset,length})=>({
+    id:key(),file:clip.file,name:clip.name,start,offset,length,limit:clip.limit,gain:clip.gain,fade:clip.fade
+  }))
   clip.audio=false
-  edit.audio.push(sound)
-  return sound
+  edit.audio.push(...parts)
+  return parts[0]
 }
 
 export function silence(edit,from,to) {

@@ -40,6 +40,21 @@
 #projectList .projectOptions .deleteProject{color:#b62847}
 #projectList .projectOptions .deleteProject:hover{background:#ffedf2}
 #newProjectName{width:425px}
+#audioRecorder{width:420px}
+#audioTitle{margin:0;font-size:22px;letter-spacing:-.7px}
+#audioTitle svg{color:var(--purple);width:23px;height:23px}
+#audioRecorder label{display:block;margin-top:15px;font-size:13px;font-weight:600}
+#audioRecorder select{display:block;width:100%;padding:10px;margin:6px 0 0;border:1px solid var(--edge);border-radius:8px;background:white;font-weight:450}
+.voiceMonitor{padding:14px 16px;background:#f5f4fc;margin:20px 0;border-radius:10px}
+#voiceTimer{font-variant-numeric:tabular-nums;font-size:22px;font-weight:600}
+#voiceState{font-size:13px;font-weight:600}
+#voiceState.live{color:#bc2345}
+#voiceState.live::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px}
+#voiceMeter{width:100%;height:14px;margin-top:6px}
+#voiceMeter::-webkit-meter-optimum-value{background:#11866e}
+#voiceMessage{overflow-wrap:anywhere;margin:-6px 0 16px}
+#voiceMessage:empty{display:none}
+#stopAudio{background:#bc2345;color:white}
 #newProjectName h2,#removeProject h2{margin:0;font-size:22px;letter-spacing:-.8px}
 #projectName{font:inherit;width:100%;height:42px;border:1px solid #d7cfee;padding:0 12px;border-radius:8px;margin:6px 0 24px}
 #blankProject{display:none}

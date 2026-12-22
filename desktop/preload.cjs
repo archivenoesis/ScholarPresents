@@ -3,6 +3,8 @@ const call = name => (...args) => ipcRenderer.invoke(name, ...args)
 contextBridge.exposeInMainWorld('studio', {
   appVersion:call('appVersion'),
   isFullScreen:call('isFullScreen'),
+  windows:process.platform==='win32',
+  mobileSettings:call('mobileSettings'),
   onFullScreen:listener=>ipcRenderer.on('fullscreen-change',(_event,on)=>listener(on)),
   checkUpdates:call('checkUpdates'),
   downloadUpdate:call('downloadUpdate'),
@@ -29,6 +31,7 @@ contextBridge.exposeInMainWorld('studio', {
   deleteRecording: call('deleteRecording'),
   load: call('load'),
   begin: call('begin'),
+  beginAudio: call('beginAudio'),
   write: call('write'),
   finish: call('finish'),
   abort: call('abort'),

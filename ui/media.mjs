@@ -182,13 +182,13 @@ export async function inspectAsset(entry,url) {
   finally { input.dispose() }
 }
 
-export async function exportTake(take, edit, changed, signal, progress, height) {
+export async function exportTake(take, edit, changed, signal, progress, height, mode='fast') {
   if (!await studio.beginExport()) return
   let worker
   try {
     const sourceHeight=take.layers?.height || 720
     height=height || sourceHeight
-    if (!changed && !take.cuts.length && height===sourceHeight) {
+    if (mode==='fast' && !changed && !take.cuts.length && height===sourceHeight) {
       progress(null)
       return await studio.finish(take.duration,take.markers,true)
     }
@@ -217,7 +217,7 @@ export async function exportTake(take, edit, changed, signal, progress, height) 
         const layers=item.layers || take.versions[item.uid].layers
         if(!group.items.some(v=>v.uid===item.uid)) group.items.push({uid:item.uid,layers:{camera:layers.camera,playback:layers.playback}})
       }
-      worker.postMessage({take:{id:take.id,duration:take.duration,versions,layers:take.layers && {camera:take.layers.camera,playback:take.layers.playback}},edit,height})
+      worker.postMessage({take:{id:take.id,duration:take.duration,versions,layers:take.layers && {camera:take.layers.camera,playback:take.layers.playback}},edit,height,mode})
     })
     return await studio.finish(duration(edit),visitMarkers(edit))
   } catch(error) {

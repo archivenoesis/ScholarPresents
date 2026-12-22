@@ -1,4 +1,4 @@
-import {audioParts,duration,endOf,indexAt} from './timeline.mjs'
+import {audioParts,duration,endOf,indexAt,sourceTime} from './timeline.mjs'
 import {layerData} from './versions.mjs'
 
 // Recordings have an already composited VP8 track, in addition to the
@@ -10,6 +10,7 @@ export function* videoRanges(edit,take) {
       ? Math.min(clip.seconds??edit.seconds,clip.length*.8):0
     const transition=end-blend
     const edges=new Set([clip.start,end,transition])
+    for(const jump of clip.jumps||[]) edges.add(clip.start+jump.at)
     const overlays=edit.overlays.filter(c=>endOf(c)>clip.start && c.start<end)
     for(const c of overlays) {
       edges.add(Math.max(c.start,clip.start))
@@ -28,7 +29,7 @@ export function* videoRanges(edit,take) {
       // moving layers and both sides of every transition at full cadence.
       const still=!!recording && to<=transition && !clip.media?.some(m=>m.type==='video')
         && active.every(c=>c.type==='image' && !c.fade)
-      yield {clip,from,to,copy,still,offset:clip.offset+(from-clip.start),
+      yield {clip,from,to,copy,still,offset:sourceTime(clip,from),
         file:clip.version?clip.version+'.webm':null}
     }
   }

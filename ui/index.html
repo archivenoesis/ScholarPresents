@@ -28,7 +28,11 @@
   <div class="row">
     <button id="library"><i data-lucide="folder-open"></i>Recordings</button>
     <button id="open" class="primary"><i data-lucide="upload"></i>Open deck</button>
-    <select id="exportQuality" title="Export resolution" aria-label="Export quality" hidden><option value="540">540p · Compact</option><option value="720">720p · HD</option><option value="1080">1080p · Full HD</option></select>
+    <select id="exportQuality" title="Export resolution" aria-label="Export resolution" hidden><option value="540">540p</option><option value="720">720p</option><option value="1080">1080p</option></select>
+    <select id="exportMode" title="Fast reuses original footage. Smaller file uses VP9 at the selected resolution. It takes longer and may change fine detail." aria-label="Export compression" hidden>
+      <option value="fast">Fast</option>
+      <option value="small">Smaller file</option>
+    </select>
     <button id="export" hidden class="primary"><i data-lucide="download"></i>Export video</button>
   </div>
 </header>
@@ -43,6 +47,7 @@
     <div class="row homeActions">
       <button id="newProject" class="primary"><i data-lucide="file-plus-2"></i>New Project</button>
       <button id="fromDeck" class="outline"><i data-lucide="folder-open"></i>Open File</button>
+      <button id="recordAudio" class="outline"><i data-lucide="mic"></i>Record audio</button>
       <button id="trySample"><i data-lucide="presentation"></i>Try sample</button>
       <button id="showProjects"><i data-lucide="folder"></i>Projects folder</button>
       <button id="loose" hidden><i data-lucide="history"></i><span></span></button>
@@ -54,6 +59,26 @@
     </div>
     <div id="projectList"></div>
   </section>
+</dialog>
+<dialog id="audioRecorder" aria-labelledby="audioTitle">
+  <h2 id="audioTitle" class="row"><i data-lucide="mic"></i>Record audio</h2>
+  <p>Record just your microphone. Choose where to save the file when you start.</p>
+  <label>Microphone<select id="voiceInput"><option value="">System default</option></select></label>
+  <label>File format<select id="voiceFormat">
+    <option value="ogg">Ogg Opus · Smaller file</option>
+    <option value="wav">WAV · Uncompressed</option>
+  </select></label>
+  <div class="voiceMonitor">
+    <div class="info"><span id="voiceState">Ready</span><time id="voiceTimer">00:00:00</time></div>
+    <meter id="voiceMeter" aria-label="Microphone level" min="0" max="1" high=".9"></meter>
+  </div>
+  <p id="voiceMessage" role="status"></p>
+  <div class="info">
+    <button id="closeAudio" class="outline">Cancel</button>
+    <button id="startAudio" class="primary"><i data-lucide="mic"></i>Start recording</button>
+    <button id="pauseAudio" class="outline" hidden>Pause</button>
+    <button id="stopAudio" hidden><i data-lucide="square"></i>Stop and save</button>
+  </div>
 </dialog>
 <dialog id="newProjectName">
   <form id="createProject">
@@ -153,9 +178,10 @@
       </div>
       <div class="device">
         <button id="cam" aria-pressed="false"><i data-lucide="video-off"></i>Camera off</button>
-          <button class="arrow" id="camMenu" title="Camera shape, quality and settings" aria-label="Camera settings"><i data-lucide="chevron-up"></i></button>
+        <button class="arrow" id="camMenu" title="Camera, phone camera, shape and quality" aria-label="Camera settings"><i data-lucide="chevron-up"></i></button>
         <div class="settings" id="videoSettings" hidden>
           <label>Camera<select id="videoInput"></select></label>
+          <button id="phoneCamera" aria-haspopup="dialog"><i data-lucide="smartphone"></i>Use phone camera</button>
           <label>Shape<select id="shape"></select></label>
           <label>Camera quality<select id="cameraQuality"><option value="360">360p · Compact</option><option value="480">480p · Standard</option><option value="720">720p · HD</option><option value="1080">1080p · Full HD</option></select></label>
           <small id="cameraInfo">Actual detail depends on your webcam.</small>
@@ -171,6 +197,40 @@
     </div>
   </section>
 </main>
+<dialog id="phoneSetup" aria-labelledby="phoneTitle">
+  <h2 class="row" id="phoneTitle"><i data-lucide="smartphone"></i>Use phone camera</h2>
+  <p>Connect your phone so it appears as a webcam. Your microphone stays the same.</p>
+  <div class="row" id="phoneMethods" hidden>
+    <button id="phoneUsb" aria-pressed="true"><i data-lucide="cable"></i>USB cable</button>
+    <button id="phoneWireless" aria-pressed="false"><i data-lucide="wifi"></i>Wireless</button>
+  </div>
+  <section id="usbSteps">
+    <ol>
+      <li>Connect your Android phone with a USB cable that supports data.</li>
+      <li>Unlock the phone and tap the USB notification.</li>
+      <li>Under <strong>Use USB for</strong>, choose <strong>Webcam</strong>.</li>
+    </ol>
+    <small>Only some phones offer USB webcam mode.<span id="wirelessHint" hidden> If it’s missing, try Wireless on Windows 11.</span></small>
+  </section>
+  <section id="wirelessSteps" hidden>
+    <ol>
+      <li>Connect your Windows 11 PC and Android 10 or newer phone to Wi-Fi. Bluetooth pairing alone won’t stream video.</li>
+      <li>In <strong>Settings → Bluetooth &amp; devices → Mobile devices</strong>, add the phone using <strong>Link to Windows</strong>.</li>
+      <li>Enable <strong>Use as connected camera</strong> for your phone. Allow camera access when prompted.</li>
+    </ol>
+    <button id="mobileSettings" class="outline">Open mobile device settings<i data-lucide="external-link"></i></button>
+  </section>
+  <label for="phoneInput">Camera on this computer</label>
+  <div class="row">
+    <select id="phoneInput"></select>
+    <button class="outline" id="refreshPhones" title="Refresh cameras"><i data-lucide="refresh-cw"></i>Refresh</button>
+  </div>
+  <p id="phoneStatus" role="status"></p>
+  <div class="info">
+    <button class="outline" id="closePhone">Cancel</button>
+    <button class="primary" id="usePhone"><i data-lucide="video"></i>Use camera</button>
+  </div>
+</dialog>
 <main id="editor" hidden>
   <div id="editorTop">
     <aside class="shots">
@@ -217,7 +277,7 @@
         <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><i data-lucide="redo-2"></i></button>
         <span class="rule"></span>
         <button id="split" title="Split selected track at playhead (S)"><i data-lucide="split"></i>Split</button>
-        <button id="merge" title="Merge matching pieces at the nearest split (M)"><i data-lucide="merge"></i>Merge</button>
+        <button id="merge" title="Merge matching pieces, including video after a cut. Removed footage stays out (M)"><i data-lucide="merge"></i>Merge</button>
         <button id="remove" title="Delete selected clip (Delete)" aria-label="Delete selected clip"><i data-lucide="trash-2"></i></button>
         <span class="rule"></span>
         <button id="in" title="Set selection start (I)">Set start</button>

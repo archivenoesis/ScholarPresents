@@ -14,7 +14,7 @@ export function originalOf(edit,clip) {
     if(end<=start) return []
     return [{...c,start:start-clip.start,offset:sourceTime(c,start),length:end-start}]
   })
-  return {uid:'original',duration:clip.length,offset:clip.offset,audio,media:clip.media,mediaStart:clip.mediaStart}
+  return {uid:'original',duration:clip.length,offset:clip.offset,jumps:clip.jumps,audio,media:clip.media,mediaStart:clip.mediaStart}
 }
 
 // Store a long recording's camera events and waveform once. Each slide gets
@@ -45,6 +45,8 @@ export function useVersion(edit,clip,item,append=false) {
   const slot=append?id:slotOf(clip)
   const original=item.uid==='original'
   const replacement={...clip,id,slot,start:from,version:original?null:item.uid,offset:item.offset||0,length:item.duration}
+  if(item.jumps) replacement.jumps=item.jumps
+  else delete replacement.jumps
   if(!original) {delete replacement.camera;delete replacement.cameraShape;delete replacement.hideCamera}
   if(item.session) replacement.session=true
   else delete replacement.session

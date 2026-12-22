@@ -43,9 +43,10 @@ class Frames {
 // Every handoff starts with a keyframe, so no prediction crosses an edit.
 // Keep a few frames in flight, draining fully only at a handoff.
 class Encoder {
-  constructor(canvas,output) {
+  constructor(canvas,output,small) {
     this.canvas=canvas
     this.output=output
+    this.small=small
     this.packets=[]
     this.queued=0
     this.encoder=new VideoEncoder({
@@ -54,8 +55,12 @@ class Encoder {
     })
     this.encoder.ondequeue=()=>this.wake?.()
     const {width,height}=canvas
-    this.encoder.configure({codec:'vp8',width,height,framerate:FPS,latencyMode:'realtime',
-      bitrate:({540:2300000,720:4500000,1080:9000000})[height]})
+    // A fixed VP9 quantizer lets still slides use very few bits without
+    // imposing a low bitrate ceiling on text, motion or detailed frames.
+    this.encoder.configure(small
+      ? {codec:'vp09.00.40.08',width,height,framerate:FPS,latencyMode:'quality',bitrateMode:'quantizer'}
+      : {codec:'vp8',width,height,framerate:FPS,latencyMode:'realtime',
+          bitrate:({540:2300000,720:4500000,1080:9000000})[height]})
   }
   async add(t,end,keyFrame) {
     while(this.encoder.encodeQueueSize>=5 && !this.error) {
@@ -65,7 +70,8 @@ class Encoder {
     if(this.error) throw this.error
     const timestamp=Math.round(t*1e6)
     const frame=new VideoFrame(this.canvas,{timestamp,duration:Math.max(1,Math.round(end*1e6)-timestamp)})
-    try {this.encoder.encode(frame,{keyFrame})} finally {frame.close()}
+    try {this.encoder.encode(frame,this.small?{keyFrame,vp9:{quantizer:19}}:{keyFrame})}
+    finally {frame.close()}
     this.queued++
     if(this.packets.length) await this.writePackets()
   }
@@ -127,11 +133,11 @@ class RecordedVideo {
   }
 }
 
-async function render(take,edit,output,canvas,progress) {
+async function render(take,edit,output,canvas,progress,small) {
   const ctx=canvas.getContext('2d',{alpha:false})
   const images=new Map(), streams=new Map()
   const original=new RecordedVideo()
-  let encoder
+  let encoder,lastKey=-Infinity
   async function draw(s) {
     const items=plan(s,!!take.layers)
     const sources={}
@@ -171,17 +177,19 @@ async function render(take,edit,output,canvas,progress) {
   }
   try {
     for(const range of videoRanges(edit,take)) {
-      const start=range.copy && await original.start(mediaURL(take.id,range.file),range,canvas)
+      const start=!small && range.copy && await original.start(mediaURL(take.id,range.file),range,canvas)
       const stop=start?start.time:range.to
-      let key=true
+      let key=!small || range.from===range.clip.start
       for(let t=range.from;t<stop-.000001;) {
         const s=scene(edit,take,t)
         await draw(s)
-        encoder??=new Encoder(canvas,output)
+        encoder??=new Encoder(canvas,output,small)
         let end=Math.min(stop,frameEnd(t,range,s,take,FPS,streams.get('camera')?.next?.timestamp))
         if(Math.round(stop*1000)===Math.round(end*1000)) end=stop
+        if(small && t-lastKey>=8) key=true
         await encoder.add(t,end,key)
-        key=Math.floor(end)>Math.floor(t)
+        if(key) lastKey=t
+        key=!small && Math.floor(end)>Math.floor(t)
         t=end
         await progress(t)
       }
@@ -283,7 +291,7 @@ async function copyAudio(input,track,output,progress) {
   } finally {input.dispose()}
 }
 
-async function encode({take,edit,height=720}) {
+async function encode({take,edit,height=720,mode}) {
   const target=new StreamTarget(new WritableStream({
     write:({position,data})=>new Promise(resolve=>{
       acknowledge=resolve
@@ -293,7 +301,8 @@ async function encode({take,edit,height=720}) {
   }),{chunked:true,chunkSize:524288})
   const result=new Output({format:new WebMOutputFormat(),target})
   const canvas=new OffscreenCanvas(height*16/9,height)
-  const video=new EncodedVideoPacketSource('vp8')
+  const small=mode==='small'
+  const video=new EncodedVideoPacketSource(small?'vp9':'vp8')
   const sound=soundPlan(edit,take)
   const source=sound.copy && openInput(mediaURL(take.id))
   const track=source && await source.getPrimaryAudioTrack()
@@ -321,7 +330,7 @@ async function encode({take,edit,height=720}) {
   }
   const picture=report(0),soundtrack=report(1)
   await Promise.all([
-    render(take,edit,video,canvas,picture).then(()=>picture(Infinity)),
+    render(take,edit,video,canvas,picture,small).then(()=>picture(Infinity)),
     (keepAudio?copyAudio(source,track,audio,soundtrack):mix(take,edit,audio,sound.parts,soundtrack)).then(()=>soundtrack(Infinity))
   ])
   await result.finalize()

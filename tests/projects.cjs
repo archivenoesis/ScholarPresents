@@ -3,6 +3,58 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 
+async function audioOnly(app,page,temp,click) {
+  const {Input,BufferSource,ALL_FORMATS}=await import('mediabunny')
+  await page.evaluate(()=>{
+    const devices=navigator.mediaDevices
+    window.audioChecks=[]
+    devices.getUserMedia=async constraints=>{
+      const stream=await MediaDevices.prototype.getUserMedia.call(devices,constraints)
+      audioChecks.push({constraints,stream})
+      return stream
+    }
+  })
+  await click('recordAudio')
+  await page.waitForSelector('#startAudio:enabled')
+  await click('startAudio') // Cancel the save picker.
+  await page.waitForSelector('#startAudio:enabled')
+  await click('closeAudio')
+  for(const ext of ['ogg','wav']) {
+    const file=path.join(temp,'microphone.'+ext)
+    await app.evaluate((_,v)=>{global.testOutput=v},file)
+    await click('recordAudio')
+    await page.selectOption('#voiceFormat',ext)
+    await click('startAudio')
+    await page.waitForSelector('#pauseAudio:enabled')
+    await page.waitForTimeout(600)
+    await click('pauseAudio')
+    assert.equal(await page.textContent('#voiceState'),'Paused')
+    await page.keyboard.press('Escape')
+    assert(await page.isVisible('#audioRecorder'))
+    await page.waitForTimeout(1000)
+    assert(!fs.existsSync(file))
+    await click('pauseAudio')
+    await page.waitForTimeout(650)
+    await click('stopAudio')
+    await page.waitForSelector('#audioRecorder',{state:'hidden'})
+    assert((await page.textContent('#projectStatus')).includes(file))
+    const input=new Input({source:new BufferSource(fs.readFileSync(file)),formats:ALL_FORMATS})
+    try {
+      assert.equal(await input.getPrimaryVideoTrack(),null)
+      assert.equal(await (await input.getPrimaryAudioTrack()).getCodec(),ext==='ogg'?'opus':'pcm-s16')
+      const duration=await input.computeDuration()
+      assert(duration>1 && duration<2,'Audio duration excluding pause: '+duration)
+    } finally {input.dispose()}
+  }
+  assert(await page.evaluate(()=>{
+    delete navigator.mediaDevices.getUserMedia
+    return audioChecks.length===3 && audioChecks.every(({constraints,stream})=>!constraints.video && !stream.active)
+  }))
+  assert(!fs.readdirSync(temp).some(f=>f.endsWith('.part') || f.endsWith('.markers.json')))
+  assert.equal((await page.evaluate(()=>studio.recordings())).length,0)
+  console.log('Microphone-only Ogg and WAV files, pause, cancellation and device release passed.')
+}
+
 async function run() {
   const dir=path.resolve('test-results')
   fs.mkdirSync(dir,{recursive:true})
@@ -18,6 +70,7 @@ async function run() {
   try {
     await page.waitForSelector('#projects')
     assert.equal(await page.locator('.thumb').count(),0)
+    await audioOnly(app,page,temp,click)
     await app.evaluate((_,file)=>{global.testInput=file},source)
     const create=async name=>{
       if(!await page.isVisible('#projects')) await click('home')
