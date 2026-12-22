@@ -65,10 +65,19 @@ export class Preview {
     return node
   }
   followVideo(node,time,still=false) {
-    const moving=this.running && !still
+    // A muted camera decoder can start before the audio device has even
+    // played a sample. Hold its first frame until narration advances.
+    const moving=this.running && !still && !this.waitingForAudio
     const t=Math.min(time,Number.isFinite(node.duration)?Math.max(0,node.duration-.002):time)
-    if (node.readyState>=1 && Math.abs(node.currentTime-t)>(moving ? .065 : .001) && !node.seeking) {
-      node.currentTime=t
+    const drift=node.currentTime-t
+    if(node.readyState>=1 && !node.seeking) {
+      if(Math.abs(drift)>(moving ? .12 : .001)) node.currentTime=t
+      // Correct small differences on the muted picture only. Repeated
+      // seeks here cause jumps, and must never interrupt narration.
+      const base=this.clock?.node.playbackRate || 1
+      const rate=moving && Math.abs(drift)<.12
+        ? base*Math.max(.88,Math.min(1.12,1-4*drift)):1
+      if(Math.abs(node.playbackRate-rate)>.008) node.playbackRate=rate
     }
     if (moving && node.paused && !node.ended) node.play().catch(()=>{})
     else if (!moving && !node.paused) node.pause()
@@ -100,6 +109,7 @@ export class Preview {
     // Audio output latency can exceed the video drift tolerance. Follow
     // its actual playback position, with wall time for gaps and mute.
     const clock=this.clock
+    const previous=this.time
     if(this.epoch==null) {
       this.epoch=now-this.time*1000
       return
@@ -114,6 +124,7 @@ export class Preview {
       this.time=(now-this.epoch)/1000
     }
     this.time=Math.min(this.time,this.length)
+    if(this.time>previous) this.waitingForAudio=false
   }
   request() {
     if (this.closed) return
@@ -135,6 +146,14 @@ export class Preview {
     const images={}
     let loaded=true
     for (const node of this.media.values()) node.used=false
+    const oldClock=this.clock
+    this.clock=null
+    for (const c of this.sound) {
+      if (!contains(c,s.t)) continue
+      this.followAudio(this.element(c.audioKey,c.file,true),c,s.t)
+    }
+    if(!this.clock) this.waitingForAudio=false
+    else if(this.clock.node!==oldClock?.node || this.clock.node.seeking) this.waitingForAudio=true
     for (const item of plan(s,!!this.take.layers)) {
       if (item.image) {
         const img=this.loadImage(item.file)
@@ -147,11 +166,6 @@ export class Preview {
         if (!node.seeking && video) images[item.slot]=video
         else loaded=false
       }
-    }
-    this.clock=null
-    for (const c of this.sound) {
-      if (!contains(c,s.t)) continue
-      this.followAudio(this.element(c.audioKey,c.file,true),c,s.t)
     }
     if (s.next?.slide && (this.take.layers || s.next.version)) this.loadImage(slideFile(s.next))
     if (s.next?.file && s.next.file!==s.clip.file && s.next.start-s.t<1 && !s.mix) {

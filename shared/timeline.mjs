@@ -138,11 +138,39 @@ export function scene(edit,take,time) {
   return { t,clip,index,next,effect,mix,camera,layers,source:sourceTime(clip,t),playback,incoming }
 }
 
+// Keep a timing correction separate from the editable source clips. A
+// split within continuous speech must not create a new gap. Bound groups
+// at cuts, muted ranges and retakes so removed audio cannot reappear.
+export function narrationWindows(edit) {
+  const shift=clamp(edit.voiceSyncMs||0,-500,500)/1000
+  const windows=new Map()
+  if(!shift) return windows
+  const clips=edit.audio.filter(isVoice).sort((a,b)=>a.start-b.start)
+  for(let i=0;i<clips.length;) {
+    const first=clips[i]
+    let j=i+1
+    while(j<clips.length) {
+      const a=clips[j-1],b=clips[j]
+      if(a.file!==b.file || !!a.gain!==!!b.gain ||
+         Math.abs(endOf(a)-b.start)>.00001 || Math.abs(a.offset+a.length-b.offset)>.00001) break
+      j++
+    }
+    const from=first.start+shift,to=endOf(clips[j-1])+shift
+    for(;i<j;i++) {
+      const c=clips[i]
+      const start=Math.max(c.start,from),end=Math.min(endOf(c),to)
+      windows.set(c.id,{...c,start,length:Math.max(0,end-start),offset:Math.max(0,c.offset+start-c.start-shift)})
+    }
+  }
+  return windows
+}
+
 export function audioParts(edit) {
+  const windows=narrationWindows(edit)
   return [
-    ...edit.audio.map(c=>({...c,volume:!isVoice(c) ? c.gain : edit.mute ? 0 : edit.volume*c.gain})),
+    ...edit.audio.map(c=>({...(windows.get(c.id)??c),volume:!isVoice(c) ? c.gain : edit.mute ? 0 : edit.volume*c.gain})),
     ...[...edit.video,...edit.overlays].filter(c=>c.file && c.audio).map(c=>({...c,volume:c.gain}))
-  ].filter(c=>c.volume>0)
+  ].filter(c=>c.volume>0 && c.length>0)
 }
 
 export function detachAudio(edit,clip) {

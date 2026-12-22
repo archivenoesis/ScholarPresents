@@ -112,3 +112,46 @@ test('silencing an interval preserves picture timing and splits overlapping audi
   assert.equal(duration(edit),10)
   assert.deepEqual(visitMarkers(edit),take.markers)
 })
+
+test('voice sync advances and delays speech without modifying source clips or shifting inserted audio',()=>{
+  const edit=newEdit(take)
+  const added={...insert(),start:2}
+  edit.audio.push(added)
+  const original=structuredClone(edit.audio)
+  edit.voiceSyncMs=-150
+  let [speech,external]=audioParts(edit)
+  assert.equal(speech.offset,.15)
+  assert.equal(speech.start,0)
+  assert.equal(speech.length,9.85)
+  assert.equal(external.start,2)
+  assert.equal(external.offset,0)
+  edit.voiceSyncMs=150
+  ;[speech]=audioParts(edit)
+  assert.equal(speech.start,.15)
+  assert.equal(speech.offset,0)
+  assert.equal(speech.length,9.85)
+  edit.voiceSyncMs=0
+  assert.deepEqual(edit.audio,original)
+  assert.equal(audioParts(edit)[0].length,10)
+  assert.equal(duration(edit),10)
+})
+
+test('continuous splits stay gapless and voice timing respects silent ranges and retake boundaries',()=>{
+  const edit=newEdit(take)
+  splitTrack(edit.audio,2)
+  silence(edit,4,5)
+  edit.audio.push({file:'later.webm',narration:true,id:key(),start:10,offset:0,length:2,gain:1})
+  edit.voiceSyncMs=-100
+  const [first,second,third,retake]=audioParts(edit)
+  assert.equal(first.length,2)
+  assert.equal(second.offset,2.1)
+  assert.equal(second.offset+second.length,4)
+  assert.equal(third.offset,5.1)
+  assert.equal(retake.offset,.1)
+  assert.equal(retake.start,10)
+  edit.voiceSyncMs=100
+  const delayed=audioParts(edit)
+  assert.equal(delayed[0].start+delayed[0].length,delayed[1].start)
+  assert.equal(delayed[2].start,5.1)
+  assert.equal(delayed[3].start,10.1)
+})

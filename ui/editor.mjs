@@ -1,6 +1,6 @@
 import { $, label, during, notify, problem } from './common.mjs'
 import { timecode, clamp, cameraBox, shapes, shapeOf } from '/shared/model.mjs'
-import { key, newEdit, endOf, contains, scene, ripple, splitTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence } from '/shared/timeline.mjs'
+import { key, newEdit, endOf, contains, scene, ripple, splitTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence, narrationWindows } from '/shared/timeline.mjs'
 import { exportTake, inspectMedia } from './media.mjs'
 import { shutDown } from './devices.mjs'
 import { prepareSlide } from './slide-media.mjs'
@@ -310,7 +310,7 @@ $('split').onclick=()=>mutate(()=>{
   edit[track].splice(i,1,...parts)
   selectedId=parts[1].id
 })
-function waveform(node,c) {
+function waveform(node,c,part=c) {
   const canvas=create('canvas')
   const peaks=c.version?take.versions[c.version]?.layers?.peaks ?? Object.values(take.versions||{}).flatMap(group=>group.items).find(v=>v.uid===c.version)?.layers?.peaks:take.layers?.peaks
   if(!peaks) {node.append(create('b','','Narration'));return}
@@ -319,15 +319,17 @@ function waveform(node,c) {
   const ctx=canvas.getContext('2d')
   ctx.fillStyle='#238a76'
   for(let x=0;x<w;x+=3) {
-    const t=x/w*c.length
+    const t=c.start+x/w*c.length
+    const left=Math.max(part.start,t),right=Math.min(endOf(part),t+3/w*c.length)
+    if(right<=left) continue
     let level=0
-    for(let i=Math.floor((t+c.offset)*20);i<Math.ceil((t+c.offset+3/w*c.length)*20);i++) level=Math.max(level,peaks[i]||0)
+    for(let i=Math.floor((left-part.start+part.offset)*20);i<Math.ceil((right-part.start+part.offset)*20);i++) level=Math.max(level,peaks[i]||0)
     const h=Math.max(2,Math.round(51*Math.sqrt(level/128)*c.gain*edit.volume))
     ctx.fillRect(x,(54-h)/2,2,h)
   }
   node.append(canvas)
 }
-function block(which,c,title) {
+function block(which,c,title,part) {
   const node=create('div','clip')
   node.style.left=pct(c.start)
   node.style.width=pct(c.length)
@@ -341,7 +343,7 @@ function block(which,c,title) {
       node.append(img)
     }
   }
-  if(which==='audio' && isVoice(c)) waveform(node,c)
+  if(which==='audio' && isVoice(c)) waveform(node,c,part)
   else node.append(create('b','',title))
   if(which!=='camera' && c.length/preview.length*timelineWidth>22) node.append(create('i','trim left'),create('i','trim right'))
   if(which==='audio' && !isVoice(c)) node.classList.add('external')
@@ -398,11 +400,12 @@ function renderTimeline() {
       }
     }
   }
+  const windows=narrationWindows(edit)
   for(const group of ['overlays','audio']) {
     const {rows,count}=laneRows(edit[group])
     document.querySelector('.tracks').style.setProperty('--'+group+'-rows',Math.min(2,count))
     for(const c of edit[group]) {
-      const node=block(group,c,c.name || 'Narration')
+      const node=block(group,c,c.name || 'Narration',windows.get(c.id))
       node.style.setProperty('--rows',count)
       node.style.setProperty('--row',rows.get(c.id))
     }
@@ -806,6 +809,38 @@ function inspector() {
     add('h3','Audio')
     check('Mute narration','mute',edit.mute,v=>edit.mute=v)
     range('Narration volume','volume',Math.round(edit.volume*100),100,1,'%',v=>edit.volume=v/100)
+    const sync=edit.voiceSyncMs||0
+    const syncLabel=create('label','','Voice sync')
+    const describe=ms=>ms?Math.abs(ms)+' ms '+(ms<0?'earlier':'later'):'Original'
+    const value=create('output','',describe(sync))
+    const slider=create('input')
+    Object.assign(slider,{type:'range',min:-500,max:500,step:10,value:sync,id:'voiceSync'})
+    slider.setAttribute('aria-label','Voice sync')
+    slider.setAttribute('aria-valuetext',describe(sync))
+    slider.oninput=()=>{
+      value.textContent=describe(+slider.value)
+      slider.setAttribute('aria-valuetext',value.textContent)
+    }
+    const adjust=ms=>{
+      const playing=preview.running
+      mutate(()=>{edit.voiceSyncMs=clamp(ms,-500,500)})
+      if(playing) preview.play()
+    }
+    slider.onchange=()=>{
+      adjust(+slider.value)
+      $('voiceSync').focus({preventScroll:true})
+    }
+    syncLabel.append(value,slider)
+    panel.append(syncLabel)
+    const row=create('div','syncActions')
+    for(const [name,ms] of [['Earlier',sync-50],['Reset',0],['Later',sync+50]]) {
+      const button=create('button','outline',name)
+      button.disabled=clamp(ms,-500,500)===sync
+      button.onclick=()=>adjust(ms)
+      row.append(button)
+    }
+    panel.append(row)
+    add('p','Voice late? Choose Earlier. Each click shifts narration by 50 ms in preview and export. Check the edges of cuts.')
     if(c) {
       add('hr');add('h4','Selected audio clip')
       add('p',c.name || 'Narration')

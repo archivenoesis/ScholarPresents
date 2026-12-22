@@ -39,6 +39,9 @@
 #properties input[type=range]{width:100%;margin:10px 0 0;height:5px;display:block;cursor:pointer}
 #properties input[type=checkbox]{vertical-align:middle;margin:0 7px 0 0}
 #properties button{font-size:12px;gap:6px;padding:0 10px;height:32px}
+#properties .syncActions{display:flex;gap:5px}
+#properties .syncActions button{flex:1;padding:0 4px}
+#properties #voiceSync{accent-color:var(--purple)}
 #properties output{float:right;color:var(--purple);font-weight:590;font-variant-numeric:tabular-nums}
 #properties hr{border:0;border-top:1px solid var(--edge);margin:18px 0}
 #properties select{padding:7px 6px;background-color:white}

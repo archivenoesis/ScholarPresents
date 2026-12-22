@@ -86,6 +86,10 @@ Select a slide clip and choose **Rerecord slide**. Turn on the mic or camera if 
 | Overlay | Choose **Add overlay** for a PNG, JPEG, WebP or video. Drag it in the preview to position it. The inspector controls size, opacity, fade, volume and stacking. Drag its timeline block to change when it appears, or trim the edges. |
 | Audio | Adjust narration volume, mute narration, silence a selected interval, or split, move, trim, fade and delete audio independently. Select an imported video and choose **Detach audio** to move its soundtrack to this track. |
 
+The editor waits for narration before starting the camera preview and adjusts picture timing as it plays. If voice still trails the picture in the recording, open **Audio → Voice sync** and click **Earlier** once for 50 ms. Use **Later** for a voice that arrives too soon. The slider moves in 10 ms steps up to half a second in either direction. **Reset** restores original timing.
+
+The adjustment affects the recorded narration mix, including any slide sound captured with it, in both preview and export. It leaves imported audio tracks and source files unchanged. Speech shifted outside a recording or cut is clipped, and the opposite edge is padded with silence. Check the edges before exporting. Leave **Voice sync** at **Original** if the export already sounds right.
+
 Press the on-video play button in the editor to play or pause the timeline with the imported clip or overlay. **Insert video** adds a full-screen clip at the playhead. Use the adjacent **Append video** button to add a file at the end. Existing material pauses and resumes after the insert. **Add overlay** puts a video over the presentation while it continues playing. The app accepts WebM, MP4, MOV and M4V containers when their codecs are supported on the system. If decoding fails, try VP8 or VP9 video with Opus audio in WebM.
 
 To cut an interval, click **Set start**, move the playhead, select **Set end**, then choose **Cut range**. The timeline shows the edited duration and adjusted markers. The project saves automatically and retains the last 30 undo steps across sessions.
