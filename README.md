@@ -1,22 +1,42 @@
 # ScholarPresents
 
-**[Download the Windows x64 installer](https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe)** · [Release notes and SHA-256 checksum](https://github.com/archivenoesis/ScholarPresents/releases/latest)
+**[Download ScholarPresents](https://archivenoesis.github.io/ScholarPresents/)** · [All releases](https://github.com/archivenoesis/ScholarPresents/releases)
 
-Open the downloaded EXE to install. This build is unsigned, so Windows may display a publisher warning.
+| Platform | Installer |
+| --- | --- |
+| Windows x64 | [EXE](https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe) · Unsigned. You may see a publisher warning. |
+| macOS, Apple silicon and Intel | [Universal DMG](https://github.com/archivenoesis/ScholarPresents/releases/tag/macos-v0.4.2) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
+| Ubuntu and Debian x64 | [DEB](https://github.com/archivenoesis/ScholarPresents/releases/tag/linux-v0.4.2) · Open the package with your system installer. |
 
-ScholarPresents is a local Windows x64 app for recording narrated presentations. Put your camera anywhere on a slide, record, then jump to individual slide visits to review or cut the video.
+Each release includes an optional SHA256SUMS.txt file. Compare its SHA-256 checksum to the one calculated from your installer to check that the downloaded bytes match the release.
+
+ScholarPresents is a local desktop app for recording narrated presentations. Put your camera anywhere on a slide, record, then jump to individual slide visits to review or cut the video.
 
 ![ScholarPresents studio with its sample deck](docs/studio.png)
 
+## Manage projects
+
+Choose **Home → New Project**, enter a name and select **Create project** for a blank workspace. It has no slides, script, media or recordings. Choose **Import deck** to add its presentation. You can close and reopen an empty project.
+
+**Open File** on Home and **Open deck** in Studio each create a separate project, even if you choose the same file twice. Each project keeps a copy of one presentation, its own private script and slide placements, and a separate recording library. Open a project by name to return to its slides. Select **Recordings** beside the project to see its videos.
+
+Start and stop a new recording in Studio for each separate video. To extend one video, use **Record more** in its editor. **Earlier recordings** on Home appears when you have recordings made before projects were introduced.
+
+Use **Search projects** to filter by project name or source file. Pin frequently used projects to keep them at the top. Use **… → Open project folder** to see all the files for one presentation. **Projects folder** opens the library.
+
+Each new project lives in a named folder under `Videos/ScholarPresents/Projects` (Movies on macOS). Duplicate names get a number. The folder includes the deck, the PowerPoint source when applicable, `slides.json` for private cues and slide layouts, slide media, recordings, takes and edit history. Version 0.4.1 projects remain in their original folders. Open them once on the original computer to save their local scripts and layouts into those folders. Back up the entire project folder with the app closed. Share exported videos separately to keep scripts and camera sources private.
+
+Choose **… → Delete project** and confirm to move the whole project folder to the system trash. The original deck and separately saved exports stay in place.
+
 ## Record a talk
 
-1. Launch **ScholarPresents**. Try the five-slide sample or choose **Open deck**.
+1. Launch **ScholarPresents**. Choose **Open File** for your presentation or **Try sample** for five example slides.
 2. Click **Mic off** to enable narration. Use the chevron to select an input and check its meter. The camera and mic start off, and you can toggle either during a take.
-3. Click **Camera off** to enable video. Drag the camera to move it and use the corner handle to resize it. Choose a circle, square, rectangle, rounded rectangle or portrait crop and set mirroring in the camera menu. Select a camera resolution from 360p to 1080p. Choose 540p, 720p or 1080p recording resolution beside Notes. Actual detail depends on the webcam, slide source and PC. The handle stays out of your video.
+3. Click **Camera off** to enable video. Drag the camera to move it and use the corner handle to resize it. Choose a circle, square, rectangle, rounded rectangle or portrait crop and set mirroring in the camera menu. Select a camera resolution from 360p to 1080p. Choose 540p, 720p or 1080p recording resolution beside Float script. Actual detail depends on the webcam, slide source and PC. The handle stays out of your video.
 4. Select **Start recording**. Navigate with the thumbnails, arrow keys, Page Up or Page Down. Home and End jump to the first and last slides. **F** toggles focus mode. **Space** pauses and resumes capture.
 5. Select **Stop recording** to save the take and open the editor. Devices switch off when you enter the editor.
 
-If an input is unavailable, check the selected device and Windows privacy settings for desktop apps. Then click the device button again. For a silent slides-only recording, leave both devices off.
+If an input is unavailable, check the selected device and system privacy settings for desktop apps. Then click the device button again. For a silent slides-only recording, leave both devices off.
 
 ## Place an image or video on a slide
 
@@ -25,13 +45,13 @@ If an input is unavailable, check the selected device and Windows privacy settin
 3. For video, press the play button on the video to preview it. Use the speaker button to include its sound. Videos start muted. Enabled sound is mixed into the recording’s narration track. Headphones help keep the microphone from picking up the same audio twice.
 4. Select **Auto** to switch to **On click** if you want to cue the video yourself. Choose **Done** before presenting. During recording, press the button on the video to play, pause, resume or replay. These choices are preserved when editing and exporting. The **Auto** setting starts playback on every visit. Pausing the whole recording also pauses playing videos. Selection borders and placement controls stay out of the recording. The camera appears above slide media.
 
-Placements are saved locally for the deck path and slide number. The source deck stays unchanged. Removing an item from Studio leaves the selected source file and earlier recordings intact. Each recording has its own copies in the project assets folder. A rerecording can have a different layout from the original take. Use **Add overlay** in the editor for media with a custom timeline duration.
+Placements are saved locally for the project and slide number. The source deck stays unchanged. Removing an item from Studio leaves the selected source file and earlier recordings intact. Each recording has its own copies in the project assets folder. A rerecording can have a different layout from the original take. Use **Add overlay** in the editor for media with a custom timeline duration.
 
 ## Private presenter notes
 
 Open **Script** in the left sidebar. Type the current slide’s text or select **Import** for a complete script. **A−** and **A+** adjust text size. The panel follows the slide and stays available when rerecording. Leave it open before entering focus mode to read beside the slide. The panel and playback controls are excluded from the video.
 
-The floating Notes panel uses the same text. Hover over **Notes** in the studio or editor. Click to pin the panel. Move it by the header, resize from the lower-right corner, and use **Opacity** to see through the background. The app remembers the size, position and opacity. Use the reset arrow to bring the panel back beside Notes. Close it with the × button. The notes change with the slide and are saved on this computer by deck path and slide number. Reopening the same file restores them. Moving the file to a different path creates a separate set. The app only captures the slide and camera canvas. Note text stays out of the recording, imported media, project JSON and exported marker file. A separate screen-sharing application can still show the panel.
+With the sidebar collapsed, hover over **Float script** to read your cues. Click it to move the same script into a floating panel. Select **Dock script** to return it to the sidebar. Move it by the header, resize from the lower-right corner, and use **Opacity** to see through the background. The app remembers the size, position and opacity. Use the reset arrow to bring the panel back beside Float script. Close it with the × button. The notes change with the slide and are saved on this computer by project and slide number. Reopening the project restores them. Importing the same deck again creates a separate set. The app only captures the slide and camera canvas. Note text stays out of the recording, imported media, project JSON and exported marker file. A separate screen-sharing application can still show the panel.
 
 ### Import a script
 
@@ -47,7 +67,9 @@ Use a PDF with selectable text. For older Word .doc files, install LibreOffice o
 
 Open **Recordings** and choose a take. The left sidebar lists slide visits, including repeated visits. Click one to jump to it. Time spent paused is excluded. Changing slides during a pause records only the slide visible on resume.
 
-Select a slide clip and choose **Rerecord slide**. Turn on the mic or camera if needed, then start and stop recording. **Take history** lets you switch between the original and later versions of that slide visit. History is saved separately from undo. Switch away from a take before deleting it. Removing the original from history keeps the shared source WebM used by other slides. **Record more** appends a new recording of the selected slide to the end.
+Select a slide clip and choose **Rerecord slide**. Turn on the mic or camera if needed, then start and stop recording. **Take history** lets you switch between the original and later versions of that slide visit. History is saved separately from undo. Switch away from a take before deleting it. Removing the original from history keeps the shared source WebM used by other slides.
+
+**Record more** opens the full presentation, starting at slide 1. If prompted, choose the original deck. Choose any starting slide and navigate freely while recording. Stopping appends the whole session to your timeline. Each visit has its own take history.
 
 | Track | Editing controls |
 | --- | --- |
@@ -76,18 +98,18 @@ Choose the export resolution (540p, 720p or 1080p) beside **Export video**. Expo
 | Source | Support |
 | --- | --- |
 | PDF | Rendered locally with PDF.js. Up to 500 pages and 256 MB. Remove password protection first. |
-| PowerPoint | Both `.ppt` and `.pptx` need [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/) installed in a standard Windows Program Files folder. Alternatively, save a PDF in PowerPoint. Conversion uses a temporary copy and a separate LibreOffice profile with macros disabled and untrusted links blocked. |
+| PowerPoint | Both `.ppt` and `.pptx` need [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/) installed in a standard location for your operating system. Alternatively, save a PDF in PowerPoint. Conversion uses a temporary copy and a separate LibreOffice profile with macros disabled and untrusted links blocked. |
 | HTML | One nonempty `<section>` per slide, up to 200 slides and 2 MB. Headings, paragraphs, lists, emphasis, code and line breaks use the app's theme. Scripts, attributes, external resources, custom CSS and embedded media are discarded. See [the sample talk](examples/talk.html). |
 
-Imported slides are static. PowerPoint animations, transitions, speaker notes and embedded media are excluded. Use the editor for transitions and media, and the Notes panel for private cues. Office fonts and layout can change during conversion. Review the thumbnails first. Non-widescreen pages are centered with white margins.
+Imported slides are static. PowerPoint animations, transitions, speaker notes and embedded media are excluded. Use the editor for transitions and media, and the Script panel for private cues. Office fonts and layout can change during conversion. Review the thumbnails first. Non-widescreen pages are centered with white margins.
 
 ## Delete an entire recording
 
-Open **Recordings** and use the trash icon beside the recording. Verify the name, date and duration, then choose **Delete recording**. The app moves the original WebM, edit history, saved takes and project assets into one folder in the Windows Recycle Bin. It leaves the deck, script, source media and separate exports alone. To recover a recycled project, restore its folder from the Recycle Bin and move its contents back into the ScholarPresents recordings folder.
+Open **Recordings** and use the trash icon beside the recording. Verify the name, date and duration, then choose **Delete recording**. The app moves the original WebM, edit history, saved takes and project assets into one folder in the system Trash or Recycle Bin. It leaves the deck, script, source media and separate exports alone. To recover a recycled project, restore its folder from the Recycle Bin and move its contents back into the ScholarPresents recordings folder.
 
 ## Local files
 
-**Recordings → Open recordings folder** opens the ScholarPresents folder in the Windows Videos library. Keep each take’s original `.webm`, `.scholar.json` project, and `.assets` directory together. The original plays on its own. The assets contain clean PNGs of the slides you showed, a separate camera video, additional takes and local copies of imported clips. **The editable camera source includes the wider 4:3 crop behind the selected mask.** Share the exported video to keep those files private.
+**Recordings → Open recordings folder** opens the current project folder. Keep each take’s original `.webm`, `.scholar.json` project, and `.assets` directory together. The original plays on its own. The assets contain clean PNGs of the slides you showed, a separate camera video, additional takes and local copies of imported clips. **The editable camera source includes the wider 4:3 crop behind the selected mask.** Share the exported video to keep those files private.
 
 Recordings made before 0.2 can still be cut, mixed, overlaid and exported. Their webcams are already part of the original video, so repositioning them cannot reveal the missing slide pixels. The new editor preserves older cut lists on import.
 
@@ -97,7 +119,7 @@ The Electron renderer runs sandboxed with context isolation. The preload exposes
 
 ## Check for updates
 
-Select **Check for updates** beside the app name. On smaller screens use the circular arrows icon. This manual check requests the latest public ScholarPresents release from GitHub. It sends no decks, notes or recordings. If a newer stable release has a Windows installer, **Download installer** opens its GitHub download in your browser. Close the app and run the downloaded installer when ready. Preview builds can be ahead of the public release.
+Select **Check for updates** beside the app name. On smaller screens use the circular arrows icon. This manual check requests the latest public ScholarPresents release from GitHub. It sends no decks, notes or recordings. If a newer stable release has an installer for your platform, **Download installer** opens its GitHub download in your browser. Close the app and run the downloaded installer when ready. Preview builds can be ahead of the public release.
 
 ## Develop on Windows
 
@@ -119,7 +141,7 @@ The first run may download Electron. Preparation copies the browser libraries, f
 
 ## Release checks
 
-The [Windows workflow](.github/workflows/windows.yml) builds and tests pushes to main, pull requests and manual runs. It also installs and launches the installer on the disposable runner. Publish the Windows installer as `ScholarPresents-Setup-x64.exe` with `SHA256SUMS.txt` in the GitHub release. The download page in `docs/` always links to the latest published assets.
+The [Windows workflow](.github/workflows/windows.yml) builds and tests pushes to main, pull requests and manual runs. It also installs and launches the installer on the disposable runner. The [Desktop installers workflow](.github/workflows/desktop.yml) builds and tests the selected platforms. Enable publish on main to release the tested packages. Keep Windows as the default latest release and use macos-v and linux-v tags for the other systems. Publish the Windows installer as `ScholarPresents-Setup-x64.exe` with `SHA256SUMS.txt` in the GitHub release. The download page in `docs/` links to the latest Windows installer and versioned macOS and Linux downloads. Update the versioned links when releasing.
 
 The [Publish installer page workflow](.github/workflows/pages.yml) deploys the static download page and logo through GitHub Actions when the page or workflow changes on `main`. In **Settings → Pages**, set **Source** to **GitHub Actions**. To deploy manually, choose **Actions → Publish installer page → Run workflow** on `main`. The installer stays in GitHub Releases.
 

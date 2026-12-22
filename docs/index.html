@@ -2,48 +2,93 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Download ScholarPresents for Windows</title>
-<meta name="description" content="Get the Windows x64 installer for ScholarPresents. Record slides, edit narration and camera footage, and export a video on your PC.">
-<link rel="icon" href="brand.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Download ScholarPresents to record narrated slides, edit individual takes and export a video on Windows, macOS or Linux.">
+<title>Download ScholarPresents</title>
+<link rel="icon" href="brand.svg">
 <style>
 *{box-sizing:border-box}
-body{margin:0;color:#201e39;background:radial-gradient(ellipse at 50% 32%,#efebff,transparent 60%),#fafaff;min-height:100vh;font:16px/1.55 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
-header,footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:26px 0;width:min(1080px,90%);margin:auto;color:#605e73;font-size:.9rem}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.22rem;letter-spacing:-.045em;color:#211f35}
-a{color:#5638be;text-underline-offset:4px}
-header a,footer a{text-decoration:none}
-a:hover{text-decoration:underline}
-main{flex:1;display:grid;place-items:center;text-align:center;padding:48px 20px 60px}
-section{width:min(615px,100%)}
-section img{filter:drop-shadow(0 12px 16px #4726a62b)}
-h1{font-weight:750;letter-spacing:-.06em;line-height:1.06;font-size:clamp(2.1rem,7vw,3.9rem);margin:24px 0 17px}
-p{margin:0 auto 28px;color:#54506d}
-.intro{max-width:478px;font-size:1.13rem}
-.download{display:inline-flex;justify-content:center;align-items:center;gap:12px;background:#613eda;color:white;border-radius:12px;padding:17px 27px;font-size:1.08rem;font-weight:620;box-shadow:0 6px 14px #5732bf29;text-decoration:none}
-.download:hover{background:#4e2fbd;text-decoration:none}
-.meta{font-size:.9rem;margin:12px 0 28px;font-variant-numeric:tabular-nums}
-.instructions{margin:0 auto;max-width:490px;padding:18px 0 0;border-top:1px solid #e0ddef;font-size:.93rem}
-.instructions a{white-space:nowrap}
-footer{border-top:1px solid #e4e1ee}
-@media(max-width:560px){header,footer{font-size:.8rem}.brand{font-size:1rem}main{padding:30px 16px}.download{padding:16px}.intro{font-size:1rem}footer{flex-wrap:wrap}}
+body{margin:0;background:#faf9ff;color:#201939;font:16px/1.55 system-ui,sans-serif}
+header,main,footer{width:min(1110px,90%);margin:auto}
+header,nav,.brand,footer{display:flex;align-items:center;gap:24px}
+header,footer{justify-content:space-between;padding:22px 0}
+header{border-bottom:1px solid #e4e0ef}
+a{color:#5836bf;text-underline-offset:4px}
+nav a,.brand{text-decoration:none;color:inherit;font-weight:600}
+nav a:hover{text-decoration:underline}
+.brand{font-size:20px;letter-spacing:-.8px;gap:9px}
+.hero{display:grid;grid-template-columns: .9fr 1.1fr;gap:6%;align-items:center;padding:68px 0}
+.hero img{display:block;width:100%;border:1px solid #ddd7ef;border-radius:15px;box-shadow:0 20px 50px #4629a322,0 0 0 10px #ece7fe}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(42px,5vw,69px);line-height:1.04;letter-spacing:-.057em;margin:14px 0 20px}
+h1 span{color:#6743d7}
+h2{font-size:32px;letter-spacing:-1.3px;line-height:1.2}
+h3{font-size:23px;letter-spacing:-.7px}
+p,footer{color:#5a5670}
+.hero p{font-size:18px}
+small{color:#6341c6;font-weight:700;letter-spacing:1.6px;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:22px 0}
+article,details{border-radius:18px;border:1px solid #e1ddee;background:white;padding:24px}
+article{display:flex;flex-direction:column;align-items:start}
+article p,article>a:last-child,footer{font-size:14px}
+article p{margin:4px 0 16px}
+.download{background:#603cca;color:white;text-decoration:none;text-align:center;font-size:16px;font-weight:650;display:block;width:100%;padding:13px 4px;border-radius:10px;margin:0 0 12px}
+.download:hover{background:#4729a1}
+article>a:last-child{margin-top:auto}
+details{padding:17px 22px}
+summary{cursor:pointer;font-weight:650}
+details p{margin-top:10px;max-width:76ch}
+#about{padding:56px 0}
+#about p{max-width:78ch;margin-top:14px}
+footer{border-top:1px solid #e4e0ef}
+@media(max-width:850px){.hero,.grid{grid-template-columns:1fr;gap:18px}.hero{padding:36px 0}.hero img{display:none}nav a:not(:last-child){display:none}header,footer{gap:6px;flex-wrap:wrap}.brand{font-size:18px}article{padding:18px}.grid{gap:12px}h2{font-size:28px}}
 </style>
 </head>
 <body>
-<header><div class="brand"><img src="brand.svg" width="34" height="34" alt="">ScholarPresents</div><a href="https://github.com/archivenoesis/ScholarPresents">GitHub ↗</a></header>
+<header>
+<a class="brand" href="#"><img alt="" src="brand.svg" width="34" height="34">ScholarPresents</a>
+<nav><a href="#about">About</a><a href="#downloads">Downloads</a><a href="https://github.com/archivenoesis/ScholarPresents">GitHub ↗</a></nav>
+</header>
 <main>
-<section>
-  <img src="brand.svg" width="88" height="88" alt="">
-  <h1>ScholarPresents<br>for Windows</h1>
-  <p class="intro">Present with a private script, play videos on your slides and edit your camera and narration separately.</p>
-  <a class="download" href="https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe">
-    <svg width="21" height="21" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true"><path d="M1 1h9v9H1zM12 1h9v9h-9zM1 12h9v9H1zM12 12h9v9h-9z"/></svg>
-    Download Windows installer
-  </a>
-  <p class="meta">Latest release &nbsp;·&nbsp; Windows x64 &nbsp;·&nbsp; .exe</p>
-  <p class="instructions">Open the downloaded file to start setup. The installer is unsigned, so Windows may show a publisher warning. You can check the <a href="https://github.com/archivenoesis/ScholarPresents/releases/latest/download/SHA256SUMS.txt">SHA-256 checksum</a> before installing.</p>
+<section class="hero">
+<div><small>Desktop app · Version 0.4.2</small>
+<h1>Turn your slides <span>into a video.</span></h1>
+<p>Record a talk with your camera and microphone. Read your script privately, redo a single slide and edit the result on your computer.</p></div>
+<img src="studio.png" alt="The ScholarPresents desktop app with slide thumbnails, a presentation and recording controls">
+</section>
+<section id="downloads">
+<h2>Choose your installer</h2>
+<div class="grid">
+<article>
+<h3>Windows</h3><p>Windows · x64</p>
+<a class="download" href="https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe">Download EXE ↓</a>
+<p>Open the EXE and follow the setup steps. Windows may show an unknown publisher warning for this unsigned installer.</p>
+<a href="https://github.com/archivenoesis/ScholarPresents/releases/tag/v0.4.2">Windows release notes ↗</a>
+</article>
+<article>
+<h3>macOS</h3><p>Universal · Apple silicon and Intel</p>
+<a class="download" href="https://github.com/archivenoesis/ScholarPresents/releases/download/macos-v0.4.2/ScholarPresents-macOS-universal.dmg">Download DMG ↓</a>
+<p>Open the DMG and drag ScholarPresents to Applications. This build is ad-hoc signed and lacks Apple notarization. Gatekeeper may block it.</p>
+<a href="https://github.com/archivenoesis/ScholarPresents/releases/tag/macos-v0.4.2">macOS release notes ↗</a>
+</article>
+<article>
+<h3>Linux</h3><p>Ubuntu and Debian · x64</p>
+<a class="download" href="https://github.com/archivenoesis/ScholarPresents/releases/download/linux-v0.4.2/ScholarPresents-Linux-x64.deb">Download DEB ↓</a>
+<p>Open the DEB with your package installer and select Install. Launch ScholarPresents from the applications menu.</p>
+<a href="https://github.com/archivenoesis/ScholarPresents/releases/tag/linux-v0.4.2">Linux release notes ↗</a>
+</article>
+</div>
+<details><summary>What is SHA-256? Do I need it?</summary>
+<p>You only need the installer. The optional <code>SHA256SUMS.txt</code> file on each release page contains a fingerprint of that installer.</p>
+<p>To check your download, calculate its SHA-256 checksum and compare all 64 characters with the value for the same file and version. If they differ, discard the file and download it again. A match confirms the file matches the published checksum. It does not verify the publisher’s identity.</p></details>
+</section>
+<section id="about">
+<h2>What is ScholarPresents?</h2>
+<p>ScholarPresents is a desktop recorder and video editor for slide presentations. Start with an empty project or create one from a deck. Each project keeps its slides, private script, media and recordings in one folder. Search recent projects on Home or pin a favorite. Open a PDF or an HTML deck, or use LibreOffice to import PowerPoint slides. Add an image or video wherever you want it on a slide.</p>
+<p>Import your script from Word, PDF, text or Markdown. Each slide gets its own private cues. Keep them beside your slides or float them over the presentation. They stay out of your video.</p>
+<p>After recording, move your camera without changing the slide, adjust audio separately and add transitions between clips. Use Record more to append a full presentation or Rerecord slide to redo a single visit. Keep earlier takes until you are ready to export.</p>
 </section>
 </main>
-<footer><a href="https://github.com/archivenoesis/ScholarPresents#record-a-talk">Getting started</a><a href="https://github.com/archivenoesis/ScholarPresents/releases/latest">Release notes &amp; other downloads ↗</a></footer>
+<footer>ScholarPresents <a href="https://github.com/archivenoesis/ScholarPresents/releases">All releases ↗</a></footer>
 </body>
 </html>

@@ -26,7 +26,10 @@ jobs:
       - name: Prepare the installer download page
         run: |
           mkdir _site
-          cp docs/index.html docs/brand.svg _site/
+          cp docs/index.html docs/brand.svg docs/studio.png _site/
+          grep -Fq '/ScholarPresents-macOS-universal.dmg' _site/index.html
+          grep -Fq '/ScholarPresents-Linux-x64.deb' _site/index.html
+          test "$(grep -c 'class="download"' _site/index.html)" = 3
           grep -Fq 'https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe' _site/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
