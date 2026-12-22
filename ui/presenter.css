@@ -133,22 +133,30 @@ body.retaking #studio #slideRail{display:flex}
 .videoTimer .videoButton:disabled{opacity:.55}
 .videoTimer .videoButton svg{width:52%;height:52%}
 .videoTimer .videoButton[aria-label^="Play "] svg{transform:translateX(1px)}
-.videoTrack{flex:1;height:4px;background:#ffffff42;border-radius:2px;overflow:hidden}
-.videoTrack span{display:block;height:100%;background:#bca7ff;transform-origin:left}
-@media (prefers-reduced-motion:no-preference){
-  .videoButton.playing~.videoTrack span{transition:transform .2s linear}
+.videoTrack{
+  flex:1;min-width:0;width:0;height:100%;margin:0;padding:0;appearance:none;
+  pointer-events:auto;touch-action:none;cursor:pointer;background:transparent;border-radius:5px
 }
+.videoTrack::-webkit-slider-runnable-track{
+  height:4px;border-radius:2px;
+  background:linear-gradient(to right,#bca7ff var(--played,0%),#ffffff42 var(--played,0%))
+}
+.videoTrack::-webkit-slider-thumb{
+  appearance:none;width:11px;height:11px;margin-top:-3.5px;border-radius:50%;
+  background:white;box-shadow:0 1px 4px #1008357d
+}
+.videoTrack:is(:hover,:focus-visible,:active)::-webkit-slider-thumb{box-shadow:0 0 0 4px #bdacff59}
+.videoTrack:focus-visible{outline-color:#c7baff}
+.videoTrack:disabled{cursor:default;opacity:.6}
 .videoTotal{color:#cdcce3}
 @container (width < 235px) {
   .videoTimer{gap:6px;font-size:11px;padding-right:9px}
 }
 @container (width < 180px) {
-  .videoTimer{width:max-content}
-  .videoTrack{display:none}
-  .videoTotal::before{content:"/ ";color:#9695af}
-}
-@container (width < 153px) {
   .videoTotal{display:none}
+}
+@container (width < 135px) {
+  .videoElapsed{display:none}
 }
 @container (width < 105px) or (height < 42px) {
   .videoTimer{padding:0;height:clamp(18px,58cqh,30px);width:auto}

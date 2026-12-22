@@ -37,6 +37,7 @@ async function loadSource(item,url) {
 function release(source) {
   if(source instanceof HTMLVideoElement) {
     source.pause()
+    source.heldFrame?.close()
     source.mix?.disconnect()
     source.onplay=source.onpause=source.onended=source.onseeked=source.ontimeupdate=source.ondurationchange=null
     source.removeAttribute('src')
@@ -93,7 +94,24 @@ export function slideMedia(repaint) {
 
   function updateTime(item,node) {
     const duration=Number.isFinite(node.duration)?node.duration:item.embedded?null:item.limit
-    buttons.get(item)?.time(node.currentTime,duration,node.ended)
+    buttons.get(item)?.time(node.pendingSeek??node.currentTime,duration,node.ended && node.pendingSeek==null)
+  }
+  function seek(item,position,commit=false) {
+    const node=source(item)
+    if(!node || paused || (commit && node.pendingSeek==null)) return
+    // Coalesce drag events while the decoder is busy. On release, send
+    // the final target immediately instead of waiting for an older one.
+    if(node.seeking && !commit) node.pendingSeek=position
+    else {
+      node.pendingSeek=null
+      // Hold just the movie frame so the live camera can keep moving.
+      if(!node.heldFrame && node.readyState>=2) {
+        node.heldFrame=new VideoFrame(node)
+        node.heldPosition=node.currentTime
+      }
+      node.currentTime=position
+    }
+    updateTime(item,node)
   }
   function inlineState(item) {
     const node=source(item)
@@ -110,7 +128,7 @@ export function slideMedia(repaint) {
       const b=videoButton($('videoControls'),()=>{
         if(editable()) select(item)
         toggleVideo(item)
-      })
+      },{name:item.name,to:(position,commit)=>seek(item,position,commit)})
       buttons.set(item,b)
       b.position(overlayBox(item))
       inlineState(item)
@@ -141,9 +159,9 @@ export function slideMedia(repaint) {
     const {width,height}=ctx.canvas
     for(const item of active.items) {
       const node=source(item)
-      if(isVideo(item) && node.readyState<2) continue
+      if(isVideo(item) && !node.heldFrame && node.readyState<2) continue
       const b=overlayBox(item)
-      ctx.drawImage(node,b.x*width,b.y*height,b.width*width,b.height*height)
+      ctx.drawImage(node.heldFrame??node,b.x*width,b.y*height,b.width*width,b.height*height)
     }
   }
 
@@ -201,7 +219,18 @@ export function slideMedia(repaint) {
     node.onplay=node.onpause=()=>inlineState(item)
     node.ontimeupdate=node.ondurationchange=()=>updateTime(item,node)
     node.onended=()=>{inlineState(item);repaint()}
-    node.onseeked=()=>{if(!live) repaint()}
+    node.onseeked=()=>{
+      if(node.seeking) return
+      node.heldFrame?.close()
+      node.heldFrame=null
+      if(source(item)!==node) return
+      const next=node.pendingSeek
+      node.pendingSeek=null
+      node.seekVersion=(node.seekVersion||0)+1
+      inlineState(item)
+      repaint()
+      if(next!=null && next!==node.currentTime) seek(item,next)
+    }
   }
 
   async function play(item) {
@@ -222,7 +251,10 @@ export function slideMedia(repaint) {
   }
   function silence() {
     playSession++
-    for(const node of videoNodes()) node.pause()
+    for(const node of videoNodes()) {
+      node.pendingSeek=null
+      node.pause()
+    }
   }
 
   function show(bundle,n,image) {
@@ -382,7 +414,8 @@ export function slideMedia(repaint) {
     items:()=>active.items,
     playback:()=>active.items.filter(isVideo).map(item=>{
       const node=source(item)
-      return {file:item.file,playing:!node.paused,position:node.currentTime}
+      return {file:item.file,playing:!node.paused && !node.heldFrame,
+        position:node.heldFrame?node.heldPosition:node.currentTime,seekVersion:node.seekVersion||0}
     }),
     get playing(){return active.items.some(item=>isVideo(item) && !source(item).paused)},
     hide(){select(null);silence()},

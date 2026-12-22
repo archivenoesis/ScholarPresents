@@ -291,7 +291,7 @@ $('record').onclick = () => {
 document.addEventListener('keydown', event => {
   if(!deck && !retake) return
   if (event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open]') ||
-      event.target.matches('input, select, textarea')) return
+      event.target.matches('input:not(.videoTrack), select, textarea')) return
   const key = event.key
   if ($('studio').hidden) {
     if (key === ' ') { event.preventDefault(); playPause() }

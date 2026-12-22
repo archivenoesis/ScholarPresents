@@ -76,6 +76,9 @@ export class Recording {
     this.pending.add(promise)
     promise.catch(this.onError).finally(()=>this.pending.delete(promise))
   }
+  // A seek can be smaller than the normal playback drift tolerance, and
+  // changes the displayed frame even when the slide video is paused.
+  seeks=new Map()
   frame(index,slide,force=false) {
     if (this.paused || this.stopped) return
     const t=this.last<0 ? 0 : Math.round(this.clock.elapsed*1000)/1000
@@ -91,7 +94,7 @@ export class Recording {
     if(changed) this.animated=this.mediaForSlide(index).some(item=>item.type==='video')
     const states=this.animated?this.playback():null
     const controlChange=states?.some(state=>state.playing!==this.layers.playback?.[state.file]?.at(-1)?.playing)
-    const motion=pose.visible || states?.some(state=>state.playing)
+    const motion=pose.visible || states?.some(state=>state.playing || this.seeks.get(state.file)!==state.seekVersion)
     if (!force && !changed && !switched && !controlChange &&
         (t-this.last<(motion ? .035 : .5) || this.pending.size>=5)) return
     this.last=t
@@ -110,12 +113,13 @@ export class Recording {
     }
     if(this.animated) {
       this.layers.playback??={}
-      for(const {file,playing,position} of states) {
+      for(const {file,playing,position,seekVersion} of states) {
         const events=this.layers.playback[file]??=[]
         const last=events.at(-1)
         const predicted=last && last.position+(last.playing?t-last.time:0)
-        if(changed || !last || playing!==last.playing || Math.abs(predicted-position)>.12)
+        if(changed || !last || playing!==last.playing || this.seeks.get(file)!==seekVersion || Math.abs(predicted-position)>.12)
           events.push({time:t,position,playing})
+        this.seeks.set(file,seekVersion)
       }
     }
     if (switched || (pose.visible && Object.keys(pose).some(k=>lastPose[k]!==pose[k]))) {

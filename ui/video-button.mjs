@@ -4,7 +4,7 @@ const clock=seconds=>timecode(seconds).replace(/^00:/,'')
 
 // These are ordinary controls over the canvas. Neither the recording nor
 // the offline renderer renders the controls into a video frame.
-export function videoButton(parent,activate) {
+export function videoButton(parent,activate,seek) {
   const anchor=document.createElement('div'),button=document.createElement('button')
   anchor.className='videoButtonAnchor'
   button.className='videoButton'
@@ -13,7 +13,7 @@ export function videoButton(parent,activate) {
   button.onclick=activate
   anchor.append(button)
   parent.append(anchor)
-  let previous='',timer,elapsed,total,fill
+  let previous='',timer,elapsed,total,track
   return {
     anchor,
     // Studio uses native media events. The editor has a separate timeline.
@@ -21,10 +21,24 @@ export function videoButton(parent,activate) {
       if(!timer) {
         timer=document.createElement('div')
         timer.className='videoTimer'
-        const track=document.createElement('span')
+        track=document.createElement('input')
+        track.type='range'
+        track.min='0'
+        track.step='any'
         track.className='videoTrack'
-        fill=document.createElement('span')
-        track.append(fill)
+        track.setAttribute('aria-label','Seek in '+seek.name)
+        track.title='Click or drag to seek'
+        track.onpointerdown=e=>e.stopPropagation()
+        track.oninput=()=>seek.to(track.valueAsNumber,false)
+        track.onchange=()=>seek.to(track.valueAsNumber,true)
+        track.onkeydown=e=>{
+          if(e.key===' ') {
+            e.preventDefault()
+            if(!e.repeat) activate()
+          }
+          if(e.key==='Escape' || e.key==='f') return
+          e.stopPropagation()
+        }
         elapsed=document.createElement('span')
         elapsed.className='videoElapsed'
         total=document.createElement('span')
@@ -37,7 +51,13 @@ export function videoButton(parent,activate) {
       const end=known?clock(duration):'--:--'
       if(elapsed.textContent!==current) elapsed.textContent=current
       if(total.textContent!==end) total.textContent=end
-      fill.style.transform='scaleX('+(known?ended?1:Math.min(1,position/duration):0)+')'
+      track.disabled=button.disabled || !known
+      if(!known) return
+      if(track.max!==String(duration)) track.max=String(duration)
+      const value=ended?duration:Math.min(duration,position)
+      track.value=String(value)
+      track.style.setProperty('--played',value/duration*100+'%')
+      track.setAttribute('aria-valuetext',current+' of '+end)
     },
     position({x,y,width,height}) {
       Object.assign(anchor.style,{left:x*100+'%',top:y*100+'%',width:width*100+'%',height:height*100+'%'})

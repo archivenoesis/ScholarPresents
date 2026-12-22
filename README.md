@@ -49,7 +49,9 @@ Placements are saved locally for the project and slide number. The source deck s
 
 ### Present with the slide layout locked
 
-Press **F** for focus mode. Focus mode and native fullscreen both lock images and videos in place. You can still move and resize the camera and floating script. Use the button on each video to play, pause or replay it. The timer shows elapsed time, progress and duration when space allows. The timer and playback controls stay out of recordings and exports.
+Press **F** for focus mode. Focus mode and native fullscreen both lock images and videos in place. You can still move and resize the camera and floating script. Use the button on each video to play, pause or replay it.
+
+Click the video slider or drag its handle to jump forward or back. With the slider focused, use the arrow keys for smaller adjustments or **Home** and **End** to jump to either end. You can seek while the video is paused. Pausing the whole recording disables the controls until you resume. Jumps made during recording are preserved in the editor and export. The controls themselves stay private. Enlarge very small videos in Studio to reveal the slider.
 
 Press **F** or **Escape** to leave focus mode. If the app is also in native fullscreen, exit fullscreen to edit slide media again. Recording keeps the layout locked until you stop.
 
