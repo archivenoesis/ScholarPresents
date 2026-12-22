@@ -5,7 +5,7 @@ import { exportTake, inspectMedia } from './media.mjs'
 import { shutDown } from './devices.mjs'
 import { prepareSlide } from './slide-media.mjs'
 import { openDeck } from './decks.mjs'
-import { layerData,slotOf,slideFile,isVoice,originalOf,useVersion,references } from '/shared/versions.mjs'
+import { layerData,slotOf,slideFile,isVoice,originalOf,useVersion,references,appendSession } from '/shared/versions.mjs'
 import { videoButton } from './video-button.mjs'
 import { Preview } from './preview.mjs'
 import { notesFor } from './notes.mjs'
@@ -288,7 +288,7 @@ $('split').onclick=()=>mutate(()=>{
 })
 function waveform(node,c) {
   const canvas=create('canvas')
-  const peaks=c.version?Object.values(take.versions||{}).flatMap(group=>group.items).find(v=>v.uid===c.version)?.layers?.peaks:take.layers?.peaks
+  const peaks=c.version?take.versions[c.version]?.layers?.peaks ?? Object.values(take.versions||{}).flatMap(group=>group.items).find(v=>v.uid===c.version)?.layers?.peaks:take.layers?.peaks
   if(!peaks) {node.append(create('b','','Narration'));return}
   const w=canvas.width=Math.min(4096,Math.max(2,Math.ceil(timelineWidth*c.length/preview.length)))
   canvas.height=54
@@ -512,8 +512,23 @@ function choices(c) {
 function recordAnother(append=false) {
   const clip=selected()
   preview.pause()
-  during('Loading the clean slide…',async()=>{
+  during(append?'Opening the presentation…':'Loading the clean slide…',async()=>{
     await saveQueue
+    if(append) {
+      const finish=session=>{
+        if(!session) return
+        mutate(()=>{
+          const added=appendSession(take,edit,session)
+          preview.time=added.start
+          selectedId=added.id
+          track='video'
+          first=last=null
+        })
+        notify('Recording added to the end.')
+      }
+      window.dispatchEvent(new CustomEvent('record-clip',{detail:{take,finish,append}}))
+      return
+    }
     let image
     if(layerData(take,clip)) {
       const source=new Image()
@@ -532,10 +547,10 @@ function recordAnother(append=false) {
       if(!item) return
       mutate(()=>{
         const original=originalOf(edit,clip)
-        const replacement=useVersion(edit,clip,item,append)
+        const replacement=useVersion(edit,clip,item)
         const slot=slotOf(replacement)
         take.versions??={}
-        const group=take.versions[slot]??={items:append?[]:[original],counter:0}
+        const group=take.versions[slot]??={items:[original],counter:0}
         item.number=++group.counter
         group.items.push(item)
         preview.time=replacement.start
@@ -543,7 +558,7 @@ function recordAnother(append=false) {
         track='video'
         first=last=null
       })
-      notify(append?'Recording appended.':'New take selected. Your earlier recording is in Take history.')
+      notify('New take selected. Your earlier recording is in Take history.')
     }
     const bundle=await prepareSlide(structuredClone(clip.media||[]),null,take.id)
     window.dispatchEvent(new CustomEvent('record-clip',{detail:{take,clip,image,finish,append,bundle}}))
@@ -577,7 +592,7 @@ function showHistory() {
     del.title=del.disabled?'This source is in use':'Delete from history'
     del.setAttribute('aria-label','Remove '+name)
     del.onclick=()=>{
-      $('removeMessage').textContent=(item.uid==='original'?
+      $('removeMessage').textContent=(item.uid==='original' || item.session?
         'This removes the original from this slide’s history. The full original WebM is kept for other slides.':
         'This permanently deletes the archived take, including its camera and narration.')+' Undo steps that refer to it will also be removed.'
       $('confirmRemove').onclick=async()=>{
@@ -586,6 +601,9 @@ function showHistory() {
         const group=historyFor(clip)
         const oldItems=group.items,oldHistory=history
         group.items=group.items.filter(v=>v.uid!==item.uid)
+        const shared=item.session && Object.values(take.versions).some(g=>g.items.some(v=>v.uid===item.uid))
+        const source=take.versions[item.uid]
+        if(item.session && !shared) delete take.versions[item.uid]
         const safe=snapshot=>!references(snapshot,slot,item.uid)
         history={past:history.past.filter(safe),future:history.future.filter(safe)}
         try {
@@ -593,10 +611,11 @@ function showHistory() {
           await studio.updateEdit(take.id,{...history,current:edit},take.versions)
         } catch(error) {
           group.items=oldItems
+          if(source) take.versions[item.uid]=source
           history=oldHistory
           problem(error);return
         }
-        if(item.uid!=='original') {
+        if(item.uid!=='original' && !shared) {
           try {await studio.discardVersion(take.id,item.uid)} catch(error) { problem(error) }
         }
         refresh()
@@ -707,7 +726,7 @@ function inspector() {
       action('Rerecord slide',()=>recordAnother(),'rerecord')
       action('Record more',()=>recordAnother(true),'recordMore')
       action('Take history ('+choices(c).length+')',showHistory,'historyButton')
-      $('recordMore').title='Record another clip of this slide and add it at the end'
+      $('recordMore').title='Record across the whole deck and add the recording at the end'
       if(!layerData(take,c)) add('p','Choose the original deck to record this slide again.')
     }
     if(edit.video.length<2) return

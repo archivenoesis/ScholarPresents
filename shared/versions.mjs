@@ -1,9 +1,9 @@
-import { key, endOf, duration, ripple, sourceTime } from './timeline.mjs'
+import { key, endOf, duration, ripple, sourceTime, newEdit } from './timeline.mjs'
 
 export const slotOf=clip=>clip.slot || clip.id
 export const sourceOf=(take,clip)=>take.versions?.[slotOf(clip)]?.items.find(v=>v.uid===clip.version)
-export const layerData=(take,clip)=>clip.version ? sourceOf(take,clip)?.layers : take.layers
-export const slideFile=c=>c.version?c.version+'.png':'slide-'+c.slide+'.png'
+export const layerData=(take,clip)=>clip.version ? sourceOf(take,clip)?.layers ?? take.versions?.[clip.version]?.layers : take.layers
+export const slideFile=c=>c.version?c.version+(c.session?'-'+c.slide:'')+'.png':'slide-'+c.slide+'.png'
 export const isVoice=c=>!c.file || c.narration
 
 // The original may be a trimmed part of a visit. Preserve its exact narration
@@ -17,6 +17,26 @@ export function originalOf(edit,clip) {
   return {uid:'original',duration:clip.length,offset:clip.offset,audio,media:clip.media,mediaStart:clip.mediaStart}
 }
 
+// Store a long recording's camera events and waveform once. Each slide gets
+// its own history slot and source offset into the same pair of WebM files.
+export function appendSession(take,edit,session) {
+  const {uid,created,layers,duration:limit}=session
+  const from=duration(edit)
+  const {video}=newEdit(session,[])
+  take.versions??={}
+  take.versions[uid]={items:[],layers}
+  for(const clip of video) {
+    const slot=clip.id
+    const item={uid,created,number:1,duration:clip.length,offset:clip.offset,limit,session:true,media:clip.media}
+    take.versions[slot]={items:[item],counter:1}
+    const start=from+clip.start
+    edit.video.push({...clip,start,slot,version:uid,session:true})
+    edit.audio.push({id:key(),slot,start,offset:clip.offset,length:clip.length,limit,gain:1,fade:0,
+      file:uid+'.webm',version:uid,narration:true})
+  }
+  return edit.video[edit.video.length-video.length]
+}
+
 export function useVersion(edit,clip,item,append=false) {
   const from=append?duration(edit):clip.start
   const to=append?from:endOf(clip)
@@ -26,10 +46,12 @@ export function useVersion(edit,clip,item,append=false) {
   const original=item.uid==='original'
   const replacement={...clip,id,slot,start:from,version:original?null:item.uid,offset:item.offset||0,length:item.duration}
   if(!original) {delete replacement.camera;delete replacement.hideCamera}
-  const media=original?item.media:item.layers?.media?.[clip.slide]
+  if(item.session) replacement.session=true
+  else delete replacement.session
+  const media=original || item.session?item.media:item.layers?.media?.[clip.slide]
   if(media?.length) {
     replacement.media=media
-    replacement.mediaStart=original?item.mediaStart:0
+    replacement.mediaStart=original?item.mediaStart:item.offset||0
   } else {
     delete replacement.media
     delete replacement.mediaStart
@@ -49,7 +71,7 @@ export function useVersion(edit,clip,item,append=false) {
     if(c.type) edit.overlays.push(c)
     else edit.audio.push(c)
   }
-  const audio=original?item.audio:[{offset:0,start:0,length:item.duration,limit:item.duration,gain:1,fade:0,
+  const audio=original?item.audio:[{slot,offset:item.offset||0,start:0,length:item.duration,limit:item.limit||item.duration,gain:1,fade:0,
     file:item.uid+'.webm',version:item.uid,narration:true}]
   for(const part of audio) edit.audio.push({...part,id:key(),start:from+part.start})
   edit.audio.sort((a,b)=>a.start-b.start)
@@ -58,5 +80,5 @@ export function useVersion(edit,clip,item,append=false) {
 
 export function references(edit,slot,uid) {
   return edit.video.some(c=>slotOf(c)===slot && (c.version||'original')===uid)
-    || (uid!=='original' && edit.audio.some(c=>c.version===uid))
+    || (uid!=='original' && edit.audio.some(c=>c.version===uid && (!c.slot || c.slot===slot)))
 }

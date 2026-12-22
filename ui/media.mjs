@@ -61,9 +61,9 @@ export class Recording {
     this.onError=error=>{this.failure=error; onError(error)}
     this.audio.errorPromise.catch(this.onError)
   }
-  async start(name, index, slide, notesKey, parent) {
-    this.parent=parent
-    await studio.begin(name,notesKey,parent)
+  async start(name, index, slide, notesKey, parent, append=false) {
+    this.copyMedia=!parent || append
+    await studio.begin(name,notesKey,parent,append)
     try {
       await Promise.all([this.main.output.start(),this.camera.output.start()])
       this.clock=new SessionClock()
@@ -104,7 +104,7 @@ export class Recording {
         if(items.length) {
           this.layers.media??={}
           this.layers.media[index]=structuredClone(items)
-          if(!this.parent) for(const item of items) this.track(studio.copySlideMedia(item.file))
+          if(this.copyMedia) for(const item of items) this.track(studio.copySlideMedia(item.file))
         }
       }
     }
@@ -210,7 +210,8 @@ export async function exportTake(take, edit, changed, signal, progress, height) 
         const slot=clip.slot||clip.id
         const item=take.versions[slot].items.find(v=>v.uid===clip.version)
         const group=versions[slot]??={items:[]}
-        if(!group.items.some(v=>v.uid===item.uid)) group.items.push({uid:item.uid,layers:{camera:item.layers.camera,playback:item.layers.playback}})
+        const layers=item.layers || take.versions[item.uid].layers
+        if(!group.items.some(v=>v.uid===item.uid)) group.items.push({uid:item.uid,layers:{camera:layers.camera,playback:layers.playback}})
       }
       worker.postMessage({take:{id:take.id,versions,layers:take.layers && {camera:take.layers.camera,playback:take.layers.playback}},edit,height})
     })

@@ -27,7 +27,7 @@ resizeCanvas()
 quality.onchange=async()=>{
   const old=canvas.height
   try {
-    const image=retake?null:await deck.slide(index,Number(quality.value)*16/9)
+    const image=retake?.image?null:await deck.slide(index,Number(quality.value)*16/9)
     if(image) slide=image
     localStorage.recordHeight=quality.value
     resizeCanvas()
@@ -40,7 +40,7 @@ function exitRetake(result) {
   retake=null
   media.restoreDeck()
   lastPainted=null
-  document.body.classList.remove('retaking')
+  document.body.classList.remove('retaking','appending')
   $('takeBar').hidden=true
   $('deckName').textContent=deck.name
   $('studioTab').disabled=false
@@ -50,19 +50,33 @@ function exitRetake(result) {
   if(slide.width!==canvas.width) go(index)
 }
 $('cancelRetake').onclick=()=>exitRetake()
-window.addEventListener('record-clip',({detail})=>{
+window.addEventListener('record-clip',async({detail})=>{
+  if(detail.append) {
+    if(detail.take.notesKey!==deck.notesKey) {
+      try {
+        const file=detail.take.notesKey==='example'
+          ? {name:'Beyond the Horizon',pdf:await (await fetch('/vendor/sample.pdf')).arrayBuffer()}
+          : await studio.openDeck()
+        if(!file) return
+        if(detail.take.notesKey && file.notesKey!==detail.take.notesKey) throw Error('Choose the source deck for '+detail.take.name+'.')
+        await load(file,detail.take.notesKey==='example')
+      } catch(error) {problem(error);return}
+    }
+    await go(1)
+  }
   retake=detail
   pageRequest++
-  media.show(detail.bundle,detail.clip.slide,detail.image)
+  if(!detail.append) media.show(detail.bundle,detail.clip.slide,detail.image)
   lastPainted=null
   focusMode(false)
   showStudio()
-  document.body.classList.add('retaking')
+  document.body.classList.add(detail.append?'appending':'retaking')
   $('studioTab').disabled=$('editorTab').disabled=true
   $('takeBar').hidden=false
   $('deckName').textContent=detail.take.name
-  $('takeMode').textContent=(detail.append?'Record more on slide ':'Rerecord slide ')+detail.clip.slide
-  notesFor(detail.take.notesKey||detail.take.id,detail.clip.slide)
+  $('takeMode').textContent=detail.append?'Record more':'Rerecord slide '+detail.clip.slide
+  $('takeBar').querySelector('span').textContent=detail.append?'Choose any slide. New slides will be added at the end.':'Only this slide will be recorded.'
+  notesFor(detail.take.notesKey||detail.take.id,detail.append?index:detail.clip.slide)
   paint()
 })
 
@@ -78,7 +92,7 @@ function paint() {
   }
   if(withCamera || !$('audioSettings').hidden) composite(c)
   if (recording) {
-    recording.frame(retake?.clip.slide || index,retake?.image || slide)
+    recording.frame(retake?.clip?.slide || index,retake?.image || slide)
     const time=timecode(recording.clock.elapsed)
     if($('timer').textContent!==time) $('timer').textContent=time
   }
@@ -106,7 +120,7 @@ function display(n, image, bundle) {
 }
 
 async function go(n) {
-  if (!deck || retake) return
+  if (!deck || retake?.image) return
   const current = deck
   requested = clamp(n, 1, current.count)
   const target = requested,request=++pageRequest
@@ -197,7 +211,7 @@ function controls() {
 
 $('pause').onclick = () => {
   if (!recording) return
-  recording.toggle(retake?.clip.slide || index,retake?.image || slide)
+  recording.toggle(retake?.clip?.slide || index,retake?.image || slide)
   media.pause(recording.paused)
   controls()
 }
@@ -229,7 +243,7 @@ $('record').onclick = () => {
       problem(error)
     },Number($('cameraQuality').value),media.items,media.playback)
     paint()
-    await take.start(deck.name,retake?.clip.slide || index,retake?.image || slide,deck.notesKey,retake?.take.id)
+    await take.start(deck.name,retake?.clip?.slide || index,retake?.image || slide,deck.notesKey,retake?.take.id,retake?.append)
     recording = take
     media.start()
     controls()

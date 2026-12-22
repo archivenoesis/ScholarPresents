@@ -69,7 +69,7 @@ async function serve(request) {
   if (file !== 'video/' + active.id) {
     const [group,id,name,extra] = file.split('/')
     if (group !== 'assets' || id !== active.id || !name || extra !== undefined ||
-        !/^(?:slide-\d+\.png|camera\.webm|[a-f\d-]{36}(?:\.cam)?\.[a-z0-9]+)$/.test(name)) return missing()
+        !/^(?:slide-\d+\.png|camera\.webm|[a-f\d-]{36}(?:-\d+\.png|(?:\.cam)?\.[a-z0-9]+))$/.test(name)) return missing()
     mime = assetTypes[path.extname(name).slice(1)]
     if (!mime) return missing()
     source = path.join(assets(id),name)
@@ -121,6 +121,7 @@ async function abort() {
   if (!previous) return
   await previous.camera?.close()
   if (previous.take?.uid) {
+    for(const file of previous.createdFiles||[]) await fs.unlink(file).catch(()=>{})
     for (const ext of ['.cam.webm','.png']) await fs.unlink(path.join(assets(previous.take.id),previous.take.uid+ext)).catch(()=>{})
   }
   if (previous.newAssets) await fs.rm(assets(previous.take.id), {recursive:true,force:true}).catch(()=>{})
@@ -201,13 +202,14 @@ const actions = {
     active = await project(id)
     return active
   },
-  async begin(name,notesKey,parent) {
+  async begin(name,notesKey,parent,append=false) {
     const created = new Date().toISOString()
     if(parent) {
       if(!active || parent!==active.id) throw Error('Reopen the project to record another clip.')
       const uid=randomUUID()
       await fs.mkdir(assets(parent),{recursive:true})
-      await openSink(path.join(assets(parent),uid+'.webm'),{id:parent,uid,created})
+      await openSink(path.join(assets(parent),uid+'.webm'),{id:parent,uid,created,notesKey,append})
+      sink.createdFiles=[]
       try {
         sink.camera=await fs.open(path.join(assets(parent),uid+'.cam.webm'),'wx')
       } catch(error) {await abort();throw error}
@@ -223,7 +225,12 @@ const actions = {
   },
   async slide(number, data) {
     if (!sink?.take || !Number.isInteger(number) || number<1 || number>500 || !(data instanceof Uint8Array)) throw Error('Invalid slide.')
-    await fs.writeFile(path.join(assets(sink.take.id),(sink.take.uid || 'slide-'+number)+'.png'),data,{flag:'wx'})
+    const {id,uid,append}=sink.take
+    const base=append?uid+'-'+number:uid||'slide-'+number
+    const file=path.join(assets(id),base+'.png')
+    const created=sink.createdFiles
+    await fs.writeFile(file,data,{flag:'wx'})
+    created?.push(file)
   },
   async importMedia(id,videoOnly) {
     if (!active || active.id !== id || sink) throw Error('Open a recording to add media.')
@@ -239,9 +246,14 @@ const actions = {
   },
   async copySlideMedia(file) {
     const take=sink?.take
-    if(!take || take.uid) throw Error('No active deck recording.')
+    if(!take || (take.uid && !take.append)) throw Error('No active deck recording.')
     const source=mediaFile(take.notesKey,file)
-    await fs.copyFile(source,path.join(assets(take.id),file),fs.constants.COPYFILE_EXCL)
+    const dest=path.join(assets(take.id),file)
+    const created=sink.createdFiles
+    try {
+      await fs.copyFile(source,dest,fs.constants.COPYFILE_EXCL)
+      created?.push(dest)
+    } catch(error) {if(!take.append || error.code!=='EEXIST') throw error}
   },
   async write(position, data, camera = false) {
     if (!sink || !Number.isSafeInteger(position) || position < 0 || !(data instanceof Uint8Array)) throw Error('Invalid video data.')
@@ -260,7 +272,7 @@ const actions = {
     if (!take && copyOriginal && !active.cuts.length) await fs.copyFile(videoPath(active.id), temp)
     await fs.rename(temp, file)
     sink = null
-    if(take?.uid) return {uid:take.uid, created:take.created, duration, layers}
+    if(take?.uid) return {uid:take.uid, created:take.created, duration, layers, markers}
     if (take) {
       active = { ...take, duration, markers, layers }
       await saveProject(active)
@@ -286,6 +298,8 @@ const actions = {
   async discardVersion(id,uid) {
     if(active?.id!==id || !/^[a-f0-9-]{36}$/.test(uid) || !validId(id)) throw Error('Invalid take.')
     if(JSON.stringify(active).includes(uid)) throw Error('This recording is still in use.')
+    const slides=(await fs.readdir(assets(id))).filter(file=>file.startsWith(uid+'-') && /^-\d+\.png$/.test(file.slice(uid.length)))
+    for(const file of slides) await fs.unlink(path.join(assets(id),file))
     for (const ext of ['.webm','.cam.webm','.png']) {
       await fs.unlink(path.join(assets(id),uid+ext)).catch(err=>{if(err.code!=='ENOENT') throw err})
     }

@@ -1,6 +1,9 @@
 #quality,#exportQuality{width:auto;max-width:145px;margin:0;font-size:12px;background:white;padding:8px}
 #videoSettings{max-height:calc(100vh - 155px);overflow-y:auto}
 .retaking #studio aside,.retaking .step,.retaking #sample,.retaking #open,.retaking #library,.retaking #focus,.retaking #scriptButton{display:none}
+.appending :is(#open,#library,#focus,#sample){display:none}
+.appending #takeBar{padding:3px 0}
+.appending .step{height:48px}
 #takeBar{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 0;font-size:13px}
 #takeBar span,dialog p,.takeRow small{color:var(--muted)}
 #properties :is(#rerecord,#recordMore,#historyButton){width:100%;margin-top:6px}

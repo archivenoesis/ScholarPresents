@@ -24,7 +24,7 @@ jobs:
       matrix:
         include:
           - platform: macos
-            runner: macos-15
+            runner: macos-latest
             asset: ScholarPresents-macOS-universal.dmg
           - platform: linux
             runner: ubuntu-latest
@@ -116,7 +116,7 @@ jobs:
               esac
               gh release create "$tag" ./* --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "Your private script now moves between the sidebar and the floating panel without showing duplicate notes. Update checks select the installer for your platform.
+                --notes "Record more appends a full presentation with slide navigation. Rerecord slide replaces just the selected visit and keeps its history. Your private script now moves between the sidebar and the floating panel without showing duplicate notes. Update checks select the installer for your platform.
 
           $note
 
