@@ -117,6 +117,43 @@ body.retaking #studio #slideRail{display:flex}
 .videoButton svg:has(polyline){fill:none}
 .videoButton.playing{opacity:.48}
 .videoButton:hover,.videoButton:focus-visible{background:var(--purple);opacity:1;box-shadow:0 0 0 2px white}
+.videoTimer{
+  --inset:min(12px,6cqh,5cqw);
+  position:absolute;bottom:var(--inset);left:var(--inset);
+  width:min(310px,100% - 2 * var(--inset));height:clamp(26px,25cqh,40px);
+  display:flex;align-items:center;gap:10px;padding:3px 13px 3px 3px;border-radius:24px;
+  background:#15152cf2;color:#fff;box-shadow:0 2px 9px #0d092a42,inset 0 0 0 1px #ffffff38;
+  font-size:12px;font-weight:570;font-variant-numeric:tabular-nums;white-space:nowrap
+}
+.videoTimer .videoButton{
+  position:static;flex:none;width:auto;height:100%;aspect-ratio:1;border:0;
+  background:#7554e9;box-shadow:none;opacity:1
+}
+.videoTimer .videoButton:hover,.videoTimer .videoButton:focus-visible{background:#906fff;box-shadow:0 0 0 2px white}
+.videoTimer .videoButton:disabled{opacity:.55}
+.videoTimer .videoButton svg{width:52%;height:52%}
+.videoTimer .videoButton[aria-label^="Play "] svg{transform:translateX(1px)}
+.videoTrack{flex:1;height:4px;background:#ffffff42;border-radius:2px;overflow:hidden}
+.videoTrack span{display:block;height:100%;background:#bca7ff;transform-origin:left}
+@media (prefers-reduced-motion:no-preference){
+  .videoButton.playing~.videoTrack span{transition:transform .2s linear}
+}
+.videoTotal{color:#cdcce3}
+@container (width < 235px) {
+  .videoTimer{gap:6px;font-size:11px;padding-right:9px}
+}
+@container (width < 180px) {
+  .videoTimer{width:max-content}
+  .videoTrack{display:none}
+  .videoTotal::before{content:"/ ";color:#9695af}
+}
+@container (width < 153px) {
+  .videoTotal{display:none}
+}
+@container (width < 105px) or (height < 42px) {
+  .videoTimer{padding:0;height:clamp(18px,58cqh,30px);width:auto}
+  .videoElapsed,.videoTotal,.videoTrack{display:none}
+}
 #slideTools{z-index:3}
 #slideTools #videoTrigger{font-size:11px;background:#f4f1fe;color:#5839c8;min-width:49px}
 #slideTools #videoTrigger[aria-pressed=true]{background:var(--purple);color:white}

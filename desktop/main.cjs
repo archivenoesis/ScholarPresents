@@ -141,6 +141,7 @@ async function abort() {
 
 const actions = {
   appVersion() {return updates.current},
+  isFullScreen() {return window.isFullScreen()},
   checkUpdates:()=>updater.check(),
   downloadUpdate:()=>updater.download(),
   async installUpdate() {
@@ -432,6 +433,8 @@ app.whenReady().then(async () => {
     }
   })
   window.removeMenu()
+  window.on('enter-full-screen',()=>window.webContents.send('fullscreen-change',true))
+  window.on('leave-full-screen',()=>window.webContents.send('fullscreen-change',false))
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.on('close', event => {

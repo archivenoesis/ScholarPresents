@@ -132,7 +132,7 @@ jobs:
               esac
               gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "Play embedded PowerPoint videos in Studio and while recording. Reopen a project with its saved PPTX to restore supported movies on their original slides. Use Play on the video, or select it to adjust sound, placement and automatic playback. Existing recordings stay unchanged.
+                --notes "Press F for focus mode. Focus and fullscreen keep slide images and videos locked in place while you move your camera and floating notes. Play, pause or replay slide videos with a compact progress bar and elapsed and total times. Playback controls stay out of recordings and exports.
 
           $note
 

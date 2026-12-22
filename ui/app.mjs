@@ -217,9 +217,19 @@ async function load(file, sample = false, switchProject) {
 setupHome(load,()=>media.hide())
 $('prev').onclick = () => go(requested - 1)
 $('next').onclick = () => go(requested + 1)
+let nativeFullScreen=false
+function syncPresentation() {
+  media.present(nativeFullScreen || !!document.fullscreenElement || document.body.classList.contains('focus'))
+}
+studio.onFullScreen(on=>{nativeFullScreen=on;syncPresentation()})
+studio.isFullScreen().then(on=>{nativeFullScreen=on;syncPresentation()})
+document.addEventListener('fullscreenchange',syncPresentation)
 function focusMode(on) {
   document.body.classList.toggle('focus', on)
+  syncPresentation()
   label('focus', on ? 'Minimize' : 'Maximize')
+  $('focus').setAttribute('aria-pressed',String(on))
+  $('focus').title=on?'Exit focus mode to edit slide media (F)':'Focus mode · lock slide media (F)'
 }
 $('focus').onclick = () => focusMode(!document.body.classList.contains('focus'))
 

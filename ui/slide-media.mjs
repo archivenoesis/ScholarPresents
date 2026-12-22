@@ -38,7 +38,7 @@ function release(source) {
   if(source instanceof HTMLVideoElement) {
     source.pause()
     source.mix?.disconnect()
-    source.onplay=source.onpause=source.onended=source.onseeked=null
+    source.onplay=source.onpause=source.onended=source.onseeked=source.ontimeupdate=source.ondurationchange=null
     source.removeAttribute('src')
     source.load()
   }
@@ -66,6 +66,8 @@ export async function prepareSlide(items,deck,project) {
 
 export function slideMedia(repaint) {
   let deck, pages={}, number=1, saved, selected, live=false, paused=false
+  let presenting=false,playSession=0
+  const editable=()=>!presenting && !live
   let active={items:[],sources:new Map()}
   const buttons=new Map()
   const resume=new Set()
@@ -89,10 +91,15 @@ export function slideMedia(repaint) {
     }
   }
 
+  function updateTime(item,node) {
+    const duration=Number.isFinite(node.duration)?node.duration:item.embedded?null:item.limit
+    buttons.get(item)?.time(node.currentTime,duration,node.ended)
+  }
   function inlineState(item) {
     const node=source(item)
     if(!node) return
     buttons.get(item)?.state(item.name,!node.paused,node.ended,paused)
+    updateTime(item,node)
     if(selected===item) buttonState()
   }
   function inlineButtons() {
@@ -101,7 +108,7 @@ export function slideMedia(repaint) {
     for(const item of active.items) {
       if(!isVideo(item)) continue
       const b=videoButton($('videoControls'),()=>{
-        if(!live) select(item)
+        if(editable()) select(item)
         toggleVideo(item)
       })
       buttons.set(item,b)
@@ -111,7 +118,8 @@ export function slideMedia(repaint) {
   }
 
   function updateButtons() {
-    $('editSlideMedia').hidden=live || !active.items.length
+    $('editSlideMedia').hidden=!editable() || !active.items.length
+    $('addSlideMedia').hidden=presenting
   }
 
   function persist() {
@@ -166,8 +174,12 @@ export function slideMedia(repaint) {
     $('slideSound').setAttribute('aria-pressed',String(sound))
   }
 
-  function select(item) {
-    if(selected && selected!==item && isVideo(selected)) source(selected).pause()
+  function select(item,keepPlaying=false) {
+    if(item && !editable()) return
+    if(!keepPlaying && selected && selected!==item && isVideo(selected)) {
+      playSession++
+      source(selected).pause()
+    }
     selected=item
     box.hidden=tools.hidden=!item
     if(!item) return
@@ -187,16 +199,17 @@ export function slideMedia(repaint) {
   function bind(item,node) {
     if(!isVideo(item)) return
     node.onplay=node.onpause=()=>inlineState(item)
+    node.ontimeupdate=node.ondurationchange=()=>updateTime(item,node)
     node.onended=()=>{inlineState(item);repaint()}
     node.onseeked=()=>{if(!live) repaint()}
   }
 
   async function play(item) {
-    const node=source(item)
+    const node=source(item),session=playSession
     try {
       if(item.sound && !node.mix) node.mix=await slideSound(node)
       else if(node.mix?.context.state==='suspended') await node.mix.context.resume()
-      if(source(item)!==node || (!live && selected!==item) || paused) return
+      if(source(item)!==node || session!==playSession || paused) return
       await node.play()
     } catch(error) {
       if(error.name!=='AbortError') problem(error)
@@ -208,6 +221,7 @@ export function slideMedia(repaint) {
     for(const item of active.items) if(isVideo(item) && !item.manual) play(item)
   }
   function silence() {
+    playSession++
     for(const node of videoNodes()) node.pause()
   }
 
@@ -230,7 +244,7 @@ export function slideMedia(repaint) {
   }
 
   $('addSlideMedia').onclick=()=>during('Adding media to this slide…',async()=>{
-    if(live) return
+    if(!editable()) return
     const entry=active.project?await studio.importMedia(active.project,false):await studio.addSlideMedia(deck)
     if(!entry) return
     const url=active.project?assetUrl(active.project,entry.file):deckUrl(deck,entry.file)
@@ -296,7 +310,7 @@ export function slideMedia(repaint) {
   }
 
   frame.addEventListener('pointerdown',e=>{
-    if(live || e.button!==0 || e.target.closest('#slideTools,#overlay')) return
+    if(!editable() || e.button!==0 || e.target.closest('#slideTools,#overlay')) return
     const rect=frame.getBoundingClientRect()
     const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height
     const item=box.contains(e.target)?selected:active.items.findLast(c=>x>=c.x && x<=c.x+c.width && y>=c.y && y<=c.y+c.height)
@@ -306,6 +320,7 @@ export function slideMedia(repaint) {
     const start={...item},corner=e.target.dataset.corner
     box.setPointerCapture(e.pointerId)
     box.onpointermove=ev=>{
+      if(!editable() || selected!==item) return
       const dx=(ev.clientX-e.clientX)/rect.width,dy=(ev.clientY-e.clientY)/rect.height
       Object.assign(item,corner?resizeItem(start,corner,dx,dy):overlayBox({...start,x:start.x+dx,y:start.y+dy}))
       place()
@@ -317,7 +332,7 @@ export function slideMedia(repaint) {
     }
   })
   document.addEventListener('keydown',e=>{
-    if(!selected || e.ctrlKey || e.metaKey || e.target.matches('input,textarea,select') ||
+    if(!editable() || !selected || e.ctrlKey || e.metaKey || e.target.matches('input,textarea,select') ||
         document.querySelector('dialog[open]')) return
     if(e.key==='Escape') return select(null)
     if(e.key==='Delete') return $('removeMedia').click()
@@ -334,6 +349,11 @@ export function slideMedia(repaint) {
   })
 
   return {
+    present(on) {
+      presenting=on
+      if(on) select(null,true)
+      updateButtons()
+    },
     clear() {
       select(null)
       silence()

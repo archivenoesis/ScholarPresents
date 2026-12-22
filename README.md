@@ -47,6 +47,12 @@ If an input is unavailable, check the selected device and system privacy setting
 
 Placements are saved locally for the project and slide number. The source deck stays unchanged. Removing an item from Studio leaves the selected source file and earlier recordings intact. Each recording has its own copies in the project assets folder. A rerecording can have a different layout from the original take. Use **Add overlay** in the editor for media with a custom timeline duration.
 
+### Present with the slide layout locked
+
+Press **F** for focus mode. Focus mode and native fullscreen both lock images and videos in place. You can still move and resize the camera and floating script. Use the button on each video to play, pause or replay it. The timer shows elapsed time, progress and duration when space allows. The timer and playback controls stay out of recordings and exports.
+
+Press **F** or **Escape** to leave focus mode. If the app is also in native fullscreen, exit fullscreen to edit slide media again. Recording keeps the layout locked until you stop.
+
 ## Private presenter notes
 
 Open **Script** in the left sidebar. Type the current slide’s text or select **Import** for a complete script. **A−** and **A+** adjust text size. The panel follows the slide and stays available when rerecording. Leave it open before entering focus mode to read beside the slide. The panel and playback controls are excluded from the video.

@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron')
 const call = name => (...args) => ipcRenderer.invoke(name, ...args)
 contextBridge.exposeInMainWorld('studio', {
   appVersion:call('appVersion'),
+  isFullScreen:call('isFullScreen'),
+  onFullScreen:listener=>ipcRenderer.on('fullscreen-change',(_event,on)=>listener(on)),
   checkUpdates:call('checkUpdates'),
   downloadUpdate:call('downloadUpdate'),
   installUpdate:call('installUpdate'),
