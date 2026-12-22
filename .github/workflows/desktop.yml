@@ -132,7 +132,7 @@ jobs:
               esac
               gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "Click or drag the slider on a slide video to jump forward or back. Use arrow keys with the slider focused for smaller adjustments. Seeking works during playback, while the video is paused and in fullscreen. Jumps during recording carry through to the editor and export. The controls stay private.
+                --notes "Fix crackling and interrupted speech in the editor. The playhead now follows narration playback instead of repeatedly seeking through the audio. Reopen an existing take to hear the fix. Recording and export are unchanged.
 
           $note
 

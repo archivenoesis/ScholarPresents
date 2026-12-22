@@ -112,6 +112,48 @@ async function run() {
     assert(!JSON.stringify(project).includes('PRIVATE SPEAKER CUE'))
     assert.equal(project.markers[0].time,0)
     assert(Math.abs(elapsed - project.duration - 1.3)<.65,'paused time was not excluded')
+    // Slow the generated narration independently of the display. Chasing
+    // wall time with currentTime writes used to repeatedly interrupt speech.
+    await page.evaluate(()=>{
+      const proto=HTMLAudioElement.prototype
+      const play=proto.play
+      proto.play=function(){
+        delete proto.play
+        this.muted=true
+        this.playbackRate=.75
+        window.testVoice=this
+        window.voiceSeeks=0
+        this.onseeking=()=>window.voiceSeeks++
+        return play.call(this)
+      }
+    })
+    await click('play')
+    await page.waitForFunction(()=>window.testVoice?.currentTime>.8)
+    const timing=await page.evaluate(()=>({
+      seeks:window.voiceSeeks,
+      source:window.testVoice.currentTime,
+      display:document.querySelector('#playhead').dataset.time
+    }))
+    assert.equal(timing.seeks,0,'Audio must play through without corrective seeks')
+    const shown=timing.display.split(':').reduce((n,part)=>n*60+Number(part),0)
+    assert(Math.abs(shown-timing.source)<.2,'Playhead should follow the audio clock')
+    await page.evaluate(()=>{window.testVoice.playbackRate=2})
+    await page.waitForFunction(()=>{
+      const {time,total}=document.querySelector('#playhead').dataset
+      const shown=time.split(':').reduce((n,part)=>n*60+Number(part),0)
+      return window.testVoice.paused && Number(total)-shown<.11
+    })
+    await page.evaluate(()=>{window.testVoice.playbackRate=1})
+    await wait(180)
+    await click('play')
+    await page.waitForFunction(()=>!window.testVoice.paused &&
+      window.testVoice.currentTime>.15 && window.testVoice.currentTime<1.5)
+    await click('play')
+    await page.evaluate(()=>{
+      window.testVoice.onseeking=null
+      delete window.testVoice
+    })
+    console.log('Editor follows narration without audio interruptions',timing)
     for (let i=0; i<project.markers.length; i++) {
       await page.locator('.marker').nth(i).click()
       await wait(120)

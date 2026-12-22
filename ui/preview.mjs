@@ -1,5 +1,5 @@
-import { slideFile } from '/shared/versions.mjs'
-import { scene, assetUrl, audioParts, fadeAt, contains, sourceTime, duration } from '/shared/timeline.mjs'
+import { slideFile, isVoice } from '/shared/versions.mjs'
+import { scene, assetUrl, audioParts, fadeAt, contains, sourceTime, duration, endOf } from '/shared/timeline.mjs'
 import { plan, compose } from './compositor.mjs'
 import { $, notify } from './common.mjs'
 
@@ -22,6 +22,17 @@ export class Preview {
     this.edit=edit
     this.length=duration(edit)
     this.sound=audioParts(edit)
+    this.clock=null
+    // Reuse one audio decoder through consecutive splits of the same
+    // recording, including a session appended as individual slides.
+    const voices=new Map()
+    for(const c of this.sound) {
+      c.audioKey='audio-'+c.id
+      if(!isVoice(c)) continue
+      const previous=voices.get(c.file)
+      if(previous && endOf(previous)<=c.start+.00001) c.audioKey=previous.audioKey
+      voices.set(c.file,c)
+    }
     this.time=Math.min(this.length,this.time)
     this.request()
   }
@@ -53,16 +64,56 @@ export class Preview {
     node.used=true
     return node
   }
-  follow(node,time,gain=0,still=false) {
+  followVideo(node,time,still=false) {
     const moving=this.running && !still
     const t=Math.min(time,Number.isFinite(node.duration)?Math.max(0,node.duration-.002):time)
-    if (!node.muted) node.volume=Math.min(1,gain)
     if (node.readyState>=1 && Math.abs(node.currentTime-t)>(moving ? .065 : .001) && !node.seeking) {
       node.currentTime=t
     }
     if (moving && node.paused && !node.ended) node.play().catch(()=>{})
     else if (!moving && !node.paused) node.pause()
     return node.readyState>=2 ? node : null
+  }
+  followAudio(node,clip,time,preload=false) {
+    const moving=this.running && !preload
+    const offset=clip.offset-clip.start
+    const cut=node.timelineOffset==null || Math.abs(node.timelineOffset-offset)>.00001
+    node.timelineOffset=offset
+    const volume=Math.min(1,clip.volume*fadeAt(clip,time))
+    if(node.volume!==volume) node.volume=volume
+    // Seeking flushes decoded audio. Only reposition for an edit or an
+    // explicit transport change, never to chase an animation frame.
+    if(!moving || cut || (node.paused && !node.ended)) {
+      const t=Math.min(sourceTime(clip,time),Number.isFinite(node.duration)?node.duration:Infinity)
+      if(Math.abs(node.currentTime-t)>.001) node.currentTime=t
+    }
+    if(!moving) {
+      if(!node.paused) node.pause()
+      return
+    }
+    if(node.paused && !node.ended && !node.error) node.play().catch(()=>{})
+    if(!node.error && !node.ended && (!this.clock || (isVoice(clip) && !isVoice(this.clock.clip)))) {
+      this.clock={node,clip}
+    }
+  }
+  advance(now) {
+    // Audio output latency can exceed the video drift tolerance. Follow
+    // its actual playback position, with wall time for gaps and mute.
+    const clock=this.clock
+    if(this.epoch==null) {
+      this.epoch=now-this.time*1000
+      return
+    }
+    if(clock && !clock.node.error && !clock.node.ended && !clock.node.paused) {
+      const {node,clip}=clock
+      if(!node.seeking && node.readyState>=2) {
+        this.time=Math.max(this.time,Math.min(endOf(clip),clip.start+node.currentTime-clip.offset))
+      }
+      this.epoch=now-this.time*1000
+    } else {
+      this.time=(now-this.epoch)/1000
+    }
+    this.time=Math.min(this.time,this.length)
   }
   request() {
     if (this.closed) return
@@ -73,7 +124,7 @@ export class Preview {
     this.frame=0
     if (this.closed) return
     if (this.running) {
-      this.time=Math.min(this.length,(performance.now()-this.epoch)/1000)
+      this.advance(performance.now())
       if (this.time>=this.length) this.pause()
       if (this.running) this.frame=requestAnimationFrame(this.tick)
     }
@@ -92,24 +143,25 @@ export class Preview {
       } else {
         const key=item.slot==='camera'||item.slot==='base'||(item.slot==='next' && item.file!==s.clip.file && item.file) ? (item.file||'base') : item.slot
         const node=this.element(key,item.file)
-        const video=this.follow(node,item.time,0,item.still)
+        const video=this.followVideo(node,item.time,item.still)
         if (!node.seeking && video) images[item.slot]=video
         else loaded=false
       }
     }
+    this.clock=null
     for (const c of this.sound) {
       if (!contains(c,s.t)) continue
-      const node=this.element('audio-'+(c.file ? c.id : 'original'),c.file,true)
-      this.follow(node,sourceTime(c,s.t),c.volume*fadeAt(c,s.t))
+      this.followAudio(this.element(c.audioKey,c.file,true),c,s.t)
     }
     if (s.next?.slide && (this.take.layers || s.next.version)) this.loadImage(slideFile(s.next))
     if (s.next?.file && s.next.file!==s.clip.file && s.next.start-s.t<1 && !s.mix) {
-      this.follow(this.element(s.next.file,s.next.file),s.next.offset,0,true)
-      if (s.next.audio) this.follow(this.element('audio-'+s.next.id,s.next.file,true),s.next.offset,0,true)
+      this.followVideo(this.element(s.next.file,s.next.file),s.next.offset,true)
+      if (s.next.audio) this.followAudio(this.element('audio-'+s.next.id,s.next.file,true),{...s.next,volume:0},s.next.start,true)
     }
     for (const [key,node] of this.media) {
       if (!node.used) {
         node.pause()
+        node.timelineOffset=null
         if (this.media.size>6) { this.release(node);this.media.delete(key) }
       }
     }
@@ -127,13 +179,17 @@ export class Preview {
   }
   play() {
     if (this.time>=this.length-.005) this.time=0
-    this.epoch=performance.now()-this.time*1000
+    // A clip that reached its natural end stays ended until repositioned,
+    // even when the previous paused frame used the same timeline offset.
+    for(const node of this.media.values()) node.timelineOffset=null
+    this.epoch=null
     this.running=true
     this.request()
   }
   pause() {
     if (!this.running) return
     this.running=false
+    this.clock=null
     for (const node of this.media.values()) node.pause()
     this.request()
   }
