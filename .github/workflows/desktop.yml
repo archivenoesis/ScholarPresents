@@ -74,6 +74,11 @@ jobs:
           sudo apt-get install -y "./dist/$ASSET" xvfb
           xvfb-run -a node tests/packaged.cjs /opt/ScholarPresents/scholarpresents
           node tools/update-feed.cjs
+          # Use the matching, system-installed helper for the dev Electron
+          # running the loopback test on runners with restricted user namespaces.
+          if [ -u /opt/ScholarPresents/chrome-sandbox ]; then
+            ln -sf /opt/ScholarPresents/chrome-sandbox node_modules/electron/dist/chrome-sandbox
+          fi
           xvfb-run -a node tests/update-package.cjs
       - if: steps.select.outputs.selected == 'true'
         run: |
