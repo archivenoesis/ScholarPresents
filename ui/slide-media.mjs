@@ -331,6 +331,15 @@ export function slideMedia(repaint) {
   })
 
   return {
+    clear() {
+      select(null)
+      silence()
+      disposeSlide(active)
+      active={items:[],sources:new Map()}
+      pages={}
+      resume.clear()
+      inlineButtons()
+    },
     setDeck(key) {
       deck=key
       try {pages=JSON.parse(localStorage.getItem(storageKey(deck))||'{}')} catch {pages={}}

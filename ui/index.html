@@ -14,7 +14,7 @@
 <script src="/vendor/html2canvas.js"></script>
 <script type="module" src="app.mjs"></script>
 </head>
-<body>
+<body class="blank">
 <header>
   <div class="row brandRow">
     <div class="brand"><img src="brand.svg" alt="">ScholarPresents</div>
@@ -34,13 +34,14 @@
 </header>
 <dialog id="projects" aria-labelledby="projectsTitle">
   <div class="info"><h2 id="projectsTitle">My projects</h2><button class="square" id="closeProjects" aria-label="Close projects"><i data-lucide="x"></i></button></div>
-  <p>Each project keeps a copy of one presentation and all the videos you record with it.</p>
+  <p>New projects start empty. Import one deck and record as many videos as you need.</p>
   <form id="createProject">
-    <input id="projectName" maxlength="90" placeholder="Project name (defaults to deck name)" aria-label="Project name">
-    <button class="primary"><i data-lucide="file-plus"></i>Choose deck &amp; create</button>
+    <input id="projectName" maxlength="90" placeholder="Project name" aria-label="Project name">
+    <button class="primary"><i data-lucide="plus"></i>New project</button>
   </form>
   <div id="projectList"></div>
-  <button id="loose"><i data-lucide="folder-open"></i><span></span></button>
+  <div class="row homeActions"><button id="fromDeck" class="outline"><i data-lucide="upload"></i>Project from deck</button><button id="trySample">Try sample</button>
+  <button id="loose" hidden><i data-lucide="folder-open"></i><span></span></button></div>
   <p id="projectStatus" role="status"></p>
 </dialog>
 <dialog id="removeProject">
@@ -50,6 +51,12 @@
   <div class="info"><button class="outline" id="keepProject">Cancel</button><button id="confirmProject">Delete project</button></div>
 </dialog>
 <main id="studio">
+  <section id="blankProject">
+    <i data-lucide="presentation"></i>
+    <h2 id="blankName">Start a presentation</h2>
+    <p id="blankHint">Choose a PowerPoint, PDF or HTML deck to create a project.</p>
+    <button id="importFirst" class="primary"><i data-lucide="upload"></i>Import deck</button>
+  </section>
   <aside id="slideRail">
     <section id="scriptRail" aria-label="Private speaker script">
       <div class="info">

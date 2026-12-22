@@ -27,6 +27,7 @@ async function run() {
       await click('open')
       await page.locator('#busy').waitFor({state:'hidden',timeout:95000})
     }
+    await click('trySample')
     await page.waitForSelector('#record:enabled')
     await wait(900)
     await shot('studio')
@@ -103,7 +104,7 @@ async function run() {
     await page.waitForFunction(() => document.querySelector('#player').dataset.ready==='true')
     await shot('editor')
     console.log('Markers',await page.locator('.marker').allTextContents())
-    const videoDir = path.join(temp,'ScholarPresents')
+    const videoDir = path.join(temp,'ScholarPresents',await page.evaluate(()=>document.body.dataset.project))
     const projectPath = path.join(videoDir,fs.readdirSync(videoDir).find(f => f.endsWith('.scholar.json')))
     const project = JSON.parse(fs.readFileSync(projectPath))
     console.log(project.markers,project.layers.camera.length,project.layers.peaks.length)

@@ -12,6 +12,7 @@ async function run() {
   const app = await electron.launch({ executablePath, args:['--user-data-dir='+data,'--disable-gpu'] })
   try {
     const page = await app.firstWindow()
+    await page.click('#trySample')
     await page.waitForSelector('#record:enabled',{timeout:15000})
     assert.equal(await page.locator('.thumb').count(),5)
     assert.equal(await page.evaluate(()=>typeof window.require),'undefined')

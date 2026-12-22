@@ -7,7 +7,7 @@ fs.mkdirSync(dir,{recursive:true})
 
 async function run() {
   const temp=fs.mkdtempSync(path.join(dir,'slide-media-'))
-  const lib=path.join(temp,'ScholarPresents')
+  let lib
   console.log('Slide media test files:',temp)
   const app=await electron.launch({args:[path.join(__dirname,'entry.cjs')],env:{...process.env,STUDIO_TEST_DIR:temp}})
   const page=await app.firstWindow()
@@ -49,13 +49,15 @@ async function run() {
     await page.waitForFunction(n=>document.querySelector('#position').textContent.startsWith('Slide '+n+' of'),n)
   }
   const rect=()=>loc('mediaBox').boundingBox()
-  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('slide-items:example')||'{}'))
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('slide-items:'+document.body.dataset.project)||'{}'))
   const pixel=(target,item)=>loc(target).evaluate((el,b)=>{
     const x=(b.x+b.width/2)*el.width,y=(b.y+b.height/2)*el.height
     return [...el.getContext('2d').getImageData(x,y,1,1).data]
   },item)
   try {
+    await click('trySample')
     await page.waitForSelector('#record:enabled')
+    lib=path.join(temp,'ScholarPresents',await page.evaluate(()=>document.body.dataset.project))
     await app.evaluate(({shell})=>{
       global.testUpdates.checkUpdates=async()=>global.testUpdates.releaseInfo({
         tag_name:'v9.0.1',assets:[{name:'ScholarPresents-Setup-x64.exe',size:123,state:'uploaded'}]
@@ -127,6 +129,7 @@ async function run() {
     assert.equal((await read())[1][1].name,'accent.png')
     await click('doneMedia')
     await page.reload()
+    await page.click('.openProject')
     await page.waitForSelector('#record:enabled')
     assert.deepEqual(await pixel('canvas',image),[233,37,115,255])
     const cue='PRIVATE SCRIPT STAYS OUT OF THE VIDEO'

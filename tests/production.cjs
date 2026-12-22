@@ -31,6 +31,7 @@ async function run() {
     await page.mouse.up()
   }
   try {
+    await click('trySample')
     await page.waitForSelector('#record:enabled')
     for(const ext of ['txt','md','pdf','docx']) {
       await click('scriptButton')
@@ -82,7 +83,7 @@ async function run() {
     await wait(500)
     await click('record')
     await page.waitForSelector('#rerecord')
-    const lib=path.join(temp,'ScholarPresents')
+    const lib=path.join(temp,'ScholarPresents',await page.evaluate(()=>document.body.dataset.project))
     const json=path.join(lib,fs.readdirSync(lib).find(n=>n.endsWith('.scholar.json')))
     const read=()=>JSON.parse(fs.readFileSync(json))
     const src=read(), original=path.join(lib,src.id+'.webm')

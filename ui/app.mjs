@@ -43,18 +43,19 @@ function exitRetake(result) {
   lastPainted=null
   document.body.classList.remove('retaking','appending')
   $('takeBar').hidden=true
-  $('deckName').textContent=deck.name
+  $('deckName').textContent=deck?.name||''
+  $('record').disabled=!deck
   $('studioTab').disabled=false
   $('home').disabled=false
   $('editorTab').disabled=false
   $('editorTab').click()
   finish(result)
-  if(slide.width!==canvas.width) go(index)
+  if(slide && slide.width!==canvas.width) go(index)
 }
 $('cancelRetake').onclick=()=>exitRetake()
 window.addEventListener('record-clip',async({detail})=>{
   if(detail.append) {
-    if(detail.take.notesKey!==deck.notesKey) {
+    if(!deck || detail.take.notesKey!==deck.notesKey) {
       try {
         const file=detail.take.notesKey==='example'
           ? {name:'Beyond the Horizon',pdf:await (await fetch('/vendor/sample.pdf')).arrayBuffer()}
@@ -67,6 +68,7 @@ window.addEventListener('record-clip',async({detail})=>{
     await go(1)
   }
   retake=detail
+  $('record').disabled=false
   pageRequest++
   if(!detail.append) media.show(detail.bundle,detail.clip.slide,detail.image)
   lastPainted=null
@@ -84,7 +86,7 @@ window.addEventListener('record-clip',async({detail})=>{
 })
 
 function paint() {
-  if (!slide || $('studio').hidden) return
+  if ((!slide && !retake?.image) || $('studio').hidden) return
   const image=retake?.image || slide
   // A static slide only needs repainting when its source or camera changes.
   const withCamera=!$('overlay').hidden
@@ -154,14 +156,35 @@ async function thumbnails(current) {
 
 async function load(file, sample = false, switchProject) {
   if (!file) return
-  const current = await openDeck(file)
+  const current = file.empty?null:await openDeck(file)
   let first
-  try { first = await current.slide(1,canvas.width) }
-  catch (error) { await current.close(); throw error }
-  if(switchProject) await switchProject()
+  try {
+    if(current) first = await current.slide(1,canvas.width)
+    if(switchProject) await switchProject()
+  } catch (error) { await current?.close(); throw error }
+  focusMode(false)
   pageRequest++
   deck?.close()
   deck = current
+  document.body.classList.toggle('blank',!deck)
+  if(!deck) {
+    requested=index=1
+    slide=lastPainted=null
+    c.clearRect(0,0,canvas.width,canvas.height)
+    media.clear()
+    $('blankName').textContent=file.name
+    $('blankHint').textContent=file.notesKey?'This project is empty. Import a deck to start recording.':'Choose a PowerPoint, PDF or HTML deck to create a project.'
+    $('deckName').textContent=file.name
+    $('deckName').dataset.key=file.notesKey||''
+    $('position').textContent=''
+    $('thumbs').replaceChildren()
+    $('count').textContent='0'
+    $('record').disabled=$('addSlideMedia').disabled=true
+    showStudio()
+    notesFor('',0)
+    return
+  }
+  deck.name=file.name
   deck.notesKey=file.notesKey || 'example'
   media.setDeck(deck.notesKey)
   scriptDeck(deck.notesKey,deck.count,()=>index)
@@ -191,7 +214,6 @@ async function load(file, sample = false, switchProject) {
   $('record').disabled = false
 }
 
-$('open').onclick = () => during('Opening presentation…', async () => load(await studio.openDeck()))
 setupHome(load,()=>media.hide())
 $('prev').onclick = () => go(requested - 1)
 $('next').onclick = () => go(requested + 1)
@@ -249,7 +271,7 @@ $('record').onclick = () => {
       problem(error)
     },Number($('cameraQuality').value),media.items,media.playback)
     paint()
-    await take.start(deck.name,retake?.clip?.slide || index,retake?.image || slide,deck.notesKey,retake?.take.id,retake?.append)
+    await take.start(deck?.name||retake.take.name,retake?.clip?.slide || index,retake?.image || slide,deck?.notesKey||retake?.take.notesKey,retake?.take.id,retake?.append)
     recording = take
     media.start()
     controls()
@@ -257,6 +279,7 @@ $('record').onclick = () => {
 }
 
 document.addEventListener('keydown', event => {
+  if(!deck && !retake) return
   if (event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open]') ||
       event.target.matches('input, select, textarea')) return
   const key = event.key
@@ -267,13 +290,10 @@ document.addEventListener('keydown', event => {
   if (key === 'ArrowRight' || key === 'PageDown') go(requested + 1)
   if (key === 'ArrowLeft' || key === 'PageUp') go(requested - 1)
   if (key === 'Home') go(1)
-  if (key === 'End') go(deck.count)
+  if (key === 'End' && deck) go(deck.count)
   if (key === 'f' && !retake) $('focus').click()
   if (key === 'Escape') focusMode(false)
   if (key === ' ' && recording && !event.repeat) { event.preventDefault(); $('pause').click() }
 })
 
-during('Loading studio…', async () => {
-  const pdf = await (await fetch('/vendor/sample.pdf')).arrayBuffer()
-  await load({ name: 'Beyond the Horizon', pdf }, true)
-})
+$('home').click()

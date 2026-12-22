@@ -18,7 +18,7 @@ protocol.registerSchemesAsPrivileged([{
 
 let window, folder, active, sink
 const {projects,isProject}=require('./projects.cjs')
-let library,rootFolder,currentProject=null
+let library,rootFolder,currentProject=null,pendingDeck
 const {validId,recycleRecording}=require('./recordings.cjs')
 let recycling=false
 const videoPath = id => path.join(folder, id + '.webm')
@@ -169,6 +169,35 @@ const actions = {
     return true
   },
   async projects() {return library.list()},
+  async newProject(title) {
+    if(sink) throw Error('Finish recording or exporting first.')
+    const project=await library.create(title)
+    deckKeys.add(project.notesKey)
+    return project
+  },
+  async importProject(sample=false) {
+    if(sink) throw Error('Finish recording or exporting first.')
+    pendingDeck=null
+    const file=sample?path.join(root,'vendor','sample.pdf'):(await dialog.showOpenDialog(window,{
+      title:'Choose a deck for your project',properties:['openFile'],
+      filters:[{name:'Presentations',extensions:['pdf','ppt','pptx','html']}]
+    })).filePaths[0]
+    if(!file) return
+    const deck=await readDeck(file)
+    if(sample) deck.name='Beyond the Horizon'
+    pendingDeck={file,deck}
+    return deck
+  },
+  async saveDeck(id) {
+    if(sink || !pendingDeck || (id && id!==currentProject)) throw Error('Choose a deck first.')
+    const {file,deck}=pendingDeck
+    pendingDeck=null
+    const project=id?await library.open(id):await library.create(deck.name)
+    await library.attach(project.notesKey,file,deck)
+    deckKeys.add(project.notesKey)
+    return {name:project.name,notesKey:project.notesKey}
+  },
+  cancelDeck() {pendingDeck=null},
   async openProject(id) {
     if(sink) throw Error('Finish recording or exporting first.')
     const deck=await library.open(id)
@@ -190,18 +219,12 @@ const actions = {
       deckKeys.delete(id)
     } finally { recycling=false }
   },
-  async openDeck(projectName) {
+  async openDeck() {
     const { filePaths } = await dialog.showOpenDialog(window, {
       title: 'Open presentation', properties: ['openFile'],
       filters: [{ name: 'Presentations', extensions: ['pdf','ppt','pptx','html'] }]
     })
     if (filePaths[0]) {
-      if(typeof projectName==='string') {
-        if(sink) throw Error('Finish recording or exporting first.')
-        const deck=await library.create(filePaths[0],projectName)
-        deckKeys.add(deck.notesKey)
-        return deck
-      }
       const deck=await readDeck(filePaths[0])
       deck.notesKey=createHash('sha256').update(path.resolve(filePaths[0]).toLowerCase()).digest('hex')
       deckKeys.add(deck.notesKey)

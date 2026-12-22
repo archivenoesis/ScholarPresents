@@ -1,4 +1,4 @@
-import { $ } from './common.mjs'
+import { $,during } from './common.mjs'
 import { prepareSwitch,clearEditor } from './editor.mjs'
 import { shutDown } from './devices.mjs'
 
@@ -17,18 +17,22 @@ export function setupHome(load,hideMedia) {
       if(!home.open) home.showModal()
     } finally {busy=false;home.removeAttribute('aria-busy')}
   }
-  async function activate(file,id) {
+  async function activate(file,id,importing=false) {
     if(!file) return
     await prepareSwitch()
-    await load(file,!id,async()=>{
+    await load(file,false,async()=>{
+      if(importing) {
+        Object.assign(file,await studio.saveDeck(id))
+        id=file.notesKey
+      }
+      shutDown()
       await studio.selectProject(id)
       clearEditor()
       document.body.dataset.project=id||''
     })
   }
   async function loose() {
-    const pdf=await (await fetch('/vendor/sample.pdf')).arrayBuffer()
-    await activate({name:'Beyond the Horizon',pdf},null)
+    await activate({name:'Start a presentation',empty:true},null)
   }
   function finish() {
     $('projectName').value=''
@@ -53,13 +57,13 @@ export function setupHome(load,hideMedia) {
   async function render() {
     const data=await studio.projects()
     list.replaceChildren()
-    if(!data.items.length) list.textContent='Choose a PowerPoint, PDF or HTML deck to start your first project.'
+    if(!data.items.length) list.textContent='Start empty with New project, or create a project from an existing deck.'
     for(const item of data.items) {
       const row=document.createElement('div')
       const open=document.createElement('button'),del=document.createElement('button')
       const title=document.createElement('strong'),meta=document.createElement('small')
       title.textContent=item.name
-      meta.textContent=item.source+' · '+count(item.count)+(item.id===current()?' · Open':'')
+      meta.textContent=(item.source||'No deck yet')+' · '+count(item.count)+(item.id===current()?' · Open':'')
       open.className='openProject'
       open.append(title,meta)
       open.onclick=()=>task(async()=>{
@@ -69,6 +73,7 @@ export function setupHome(load,hideMedia) {
       })
       const videos=document.createElement('button')
       videos.textContent='Recordings'
+      videos.disabled=!item.count
       videos.className='outline'
       videos.onclick=()=>task(async()=>{
         if(item.id!==current()) await activate(await studio.openProject(item.id),item.id)
@@ -83,7 +88,8 @@ export function setupHome(load,hideMedia) {
       row.append(open,videos,del)
       list.append(row)
     }
-    $('loose').querySelector('span').textContent='Studio outside projects · '+count(data.loose)
+    $('loose').hidden=!data.loose
+    $('loose').querySelector('span').textContent='Earlier recordings ('+data.loose+')'
   }
   $('home').onclick=()=>task(async()=>{
     hideMedia()
@@ -93,15 +99,26 @@ export function setupHome(load,hideMedia) {
     await render()
   })
   $('loose').onclick=()=>task(async()=>{
-    if(current()) await loose()
+    await loose()
     finish()
-    $('studioTab').click()
+    $('library').click()
   })
+  async function importDeck(id,sample=false) {
+    const file=await studio.importProject(sample)
+    if(!file) return
+    try { await activate(file,id,true) }
+    finally { await studio.cancelDeck() }
+    if(home.open) finish()
+  }
+  $('open').title='Open a deck as a new project'
+  $('open').onclick=()=>during('Opening presentation…',()=>importDeck(null))
+  $('importFirst').onclick=()=>during('Importing presentation…',()=>importDeck(current()))
+  $('fromDeck').onclick=()=>task(()=>importDeck(null))
+  $('trySample').onclick=()=>task(()=>importDeck(null,true))
   $('createProject').onsubmit=event=>{
     event.preventDefault()
     task(async()=>{
-      const file=await studio.openDeck($('projectName').value)
-      if(!file) return
+      const file=await studio.newProject($('projectName').value)
       await activate(file,file.notesKey)
       finish()
     })

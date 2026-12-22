@@ -149,7 +149,7 @@ export function notesFor(name,number,reload=false) {
     openScript(expanded[studio?'studio':'editor'])
   } else if(!noteKey) openScript(expanded[studio?'studio':'editor'])
   rail.hidden=!number
-  if(!number) { dismiss();host.hidden=true;noteKey=null;return }
+  if(!number) { dismiss();host.hidden=true;noteKey=null;field.value='';return }
   $('scriptSlide').textContent='Slide '+number
   if(reload) openScript(true)
   host.hidden=false

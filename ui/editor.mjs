@@ -30,7 +30,7 @@ function mode(editing) {
   $('editor').hidden=!editing
   $('studioTab').classList.toggle('chosen',!editing)
   $('editorTab').classList.toggle('chosen',editing)
-  $('open').hidden=editing || !!document.body.dataset.project
+  $('open').hidden=editing
   $('export').hidden=$('exportQuality').hidden=!editing
   if(editing) {
     shutDown()

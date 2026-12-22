@@ -15,7 +15,7 @@ function projects(root,trash) {
     const stat=await fs.lstat(dir)
     if(!stat.isDirectory() || stat.isSymbolicLink()) throw Error('Invalid project folder.')
     const data=JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'))
-    if(data.id!==id || typeof data.name!=='string' || !['html','pdf'].includes(data.format)) throw Error('Invalid project file.')
+    if(data.id!==id || typeof data.name!=='string' || ![null,'html','pdf'].includes(data.format)) throw Error('Invalid project file.')
     return data
   }
   async function count(dir) {
@@ -31,27 +31,33 @@ function projects(root,trash) {
       }
       return {items:items.sort((a,b)=>b.created-a.created),loose:await count(root)}
     },
-    async create(file,title) {
-      const deck=await readDeck(file)
+    async create(title) {
       const id='project-'+randomUUID(), dir=workspace(id)
-      const name=String(title||'').trim().slice(0,90) || path.parse(deck.name).name
-      const format='html' in deck?'html':'pdf'
-      const data={id,name,format,source:deck.name,created:Date.now()}
+      const name=String(title||'').trim().slice(0,90) || 'Untitled project'
+      const data={id,name,format:null,source:null,created:Date.now()}
       await fs.mkdir(dir)
       try {
-        // Keep a rendered copy so opening an existing project needs no converter.
-        const ext=path.extname(file).toLowerCase()
-        if(['.ppt','.pptx'].includes(ext)) await fs.copyFile(file,path.join(dir,'source'+ext))
-        await fs.writeFile(path.join(dir,'deck.'+format),deck[format])
         await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(data))
-        return {...deck,name,notesKey:id}
+        return {name,notesKey:id,empty:true}
       } catch(error) {
         await fs.rm(dir,{recursive:true,force:true}).catch(()=>{})
         throw error
       }
     },
+    async attach(id,file,deck) {
+      const data=await info(id),dir=workspace(id)
+      if(data.format) throw Error('This project already has a deck.')
+      const format='html' in deck?'html':'pdf'
+      const ext=path.extname(file).toLowerCase()
+      if(['.ppt','.pptx'].includes(ext)) await fs.copyFile(file,path.join(dir,'source'+ext),fs.constants.COPYFILE_EXCL)
+      await fs.writeFile(path.join(dir,'deck.'+format),deck[format],{flag:'wx'})
+      const temp=path.join(dir,randomUUID()+'.tmp')
+      await fs.writeFile(temp,JSON.stringify({...data,source:deck.name,format}),{flag:'wx'})
+      await fs.rename(temp,path.join(dir,'project.json'))
+    },
     async open(id) {
       const data=await info(id)
+      if(!data.format) return {name:data.name,notesKey:id,empty:true}
       const deck=await readDeck(path.join(workspace(id),'deck.'+data.format))
       return {...deck,name:data.name,notesKey:id}
     },

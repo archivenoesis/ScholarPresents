@@ -8,7 +8,8 @@ async function run(folder,media) {
   // Only reuse generated test fixtures. Work on a separate temporary copy.
   assert(/^studio-[a-zA-Z0-9]+$/.test(folder))
   const temp=fs.mkdtempSync(path.join(dir,'layers-'))
-  const src=path.join(dir,folder,'ScholarPresents')
+  const library=path.join(dir,folder,'ScholarPresents')
+  const src=fs.readdirSync(library).filter(n=>n.startsWith('project-')).map(n=>path.join(library,n)).find(p=>fs.readdirSync(p).some(n=>n.endsWith('.scholar.json') && JSON.parse(fs.readFileSync(path.join(p,n))).markers.length===4)) || library
   const dst=path.join(temp,'ScholarPresents')
   const json=fs.readdirSync(src).find(name=>name.endsWith('.scholar.json'))
   const take=JSON.parse(fs.readFileSync(path.join(src,json)))
@@ -30,7 +31,8 @@ async function run(folder,media) {
     const click=id=>page.locator('#'+id).click()
     const shot=name=>page.screenshot({path:path.join(dir,name+'.png')})
     const load=async()=>{
-      await click('library')
+      if(await page.isVisible('#projects')) await click('loose')
+      else await click('library')
       await page.locator('#list button').first().click()
       await page.waitForSelector('#player[data-ready=true]')
     }
@@ -46,7 +48,7 @@ async function run(folder,media) {
       await page.mouse.move(u+x,v+y,{steps:10});await page.mouse.up()
       await page.waitForTimeout(120)
     }
-    await page.waitForSelector('#record:enabled')
+    await page.waitForSelector('#loose')
     await load()
     const pixel=async (x,y)=>page.locator('#player').evaluate((el,[x,y])=>Array.from(el.getContext('2d').getImageData(x,y,1,1).data),[x,y])
     const green=([r,g,b])=>g>r*1.5 && g>b*1.5 && g>50
