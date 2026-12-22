@@ -57,7 +57,7 @@ jobs:
           node_modules/.bin/electron-builder --mac dir --universal --publish never
           app=dist/mac-universal/ScholarPresents.app
           exe="$app/Contents/MacOS/ScholarPresents"
-          lipo -verify_arch x86_64 arm64 "$exe"
+          lipo "$exe" -verify_arch x86_64 arm64
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           node tests/packaged.cjs "$exe"
@@ -96,14 +96,25 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           path: installers
+          pattern: '*'
       - name: Publish separate platform releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(jq -r .version package.json)
+          if [[ -f installers/SHA256SUMS.txt ]]; then
+            case "${{ inputs.platform }}" in
+              linux) platform=linux ;;
+              macos) platform=macos ;;
+              windows) platform=ScholarPresents-Windows-x64 ;;
+              *) exit 1 ;;
+            esac
+            mkdir "installers/$platform"
+            find installers -maxdepth 1 -type f -exec mv -t "installers/$platform" {} +
+          fi
           for dir in installers/*; do
             (
               cd "$dir"
@@ -114,7 +125,7 @@ jobs:
                 ScholarPresents-Windows-x64) tag="v$version"; os="Windows"; latest=true; note="Run the x64 EXE. Windows may show a publisher warning because this installer is unsigned." ;;
                 *) exit 1 ;;
               esac
-              gh release create "$tag" ./* --target "$GITHUB_SHA" --latest="$latest" \
+              gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
                 --notes "New projects start empty. Each deck has its own project, private script, slide media and recording library. Record more appends a full presentation with slide navigation. Rerecord slide replaces just the selected visit and keeps its history. Your private script now moves between the sidebar and the floating panel without showing duplicate notes. Update checks select the installer for your platform.
 
