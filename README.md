@@ -5,8 +5,8 @@
 | Platform | Installer |
 | --- | --- |
 | Windows x64 | [EXE](https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe) · Unsigned. You may see a publisher warning. |
-| macOS, Apple silicon and Intel | [Universal DMG](https://github.com/archivenoesis/ScholarPresents/releases/tag/macos-v0.4.9) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
-| Ubuntu and Debian x64 | [DEB](https://github.com/archivenoesis/ScholarPresents/releases/tag/linux-v0.4.9) · Open the package with your system installer. |
+| macOS, Apple silicon and Intel | [Universal DMG](https://github.com/archivenoesis/ScholarPresents/releases/tag/macos-v0.5.0) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
+| Ubuntu and Debian x64 | [DEB](https://github.com/archivenoesis/ScholarPresents/releases/tag/linux-v0.5.0) · Open the package with your system installer. |
 
 Each release includes an optional SHA256SUMS.txt file. Compare its SHA-256 checksum to the one calculated from your installer to check that the downloaded bytes match the release.
 
@@ -28,6 +28,10 @@ Each new project lives in a named folder under `Videos/ScholarPresents/Projects`
 
 Choose **… → Delete project** and confirm to move the whole project folder to the system trash. The original deck and separately saved exports stay in place.
 
+## Record audio only
+
+Choose **Home → Record audio**. Pick a microphone and check the level meter. Choose **Ogg Opus** for a smaller file or **WAV** for uncompressed audio. Select **Start recording** and choose where to save it. You can pause and resume. **Stop and save** finishes the audio file and shows its path on Home. This works without a project, deck or camera.
+
 ## Record a talk
 
 Large PDFs load on demand. The sidebar renders thumbnails near the visible slides first. The first import of a new PowerPoint uses LibreOffice. Importing the identical file again in the same session can reuse a verified PDF from an existing project. Each import still creates independent copies of the deck and its media.
@@ -39,6 +43,15 @@ Large PDFs load on demand. The sidebar renders thumbnails near the visible slide
 5. Select **Stop recording** to save the take and open the editor. Devices switch off when you enter the editor.
 
 If an input is unavailable, check the selected device and system privacy settings for desktop apps. Then click the device button again. For a silent slides-only recording, leave both devices off.
+
+### Use an Android phone as the live camera
+
+In Studio, open the arrow beside **Camera** and select **Use phone camera**. The phone must appear as a webcam on the computer.
+
+- **USB cable** works on phones with a webcam mode. Connect a USB data cable, unlock the phone and tap its USB notification. Choose **Webcam** under **Use USB for**. See [Google’s Pixel instructions](https://support.google.com/pixelcamera/answer/14274129?hl=en).
+- **Wireless** uses Windows 11, Android 10 or newer, Wi-Fi and the Link to Windows app. Open **Mobile devices** in Windows Settings, link your phone and enable **Use as connected camera**. Bluetooth pairing alone is insufficient. See [Microsoft’s setup instructions](https://support.microsoft.com/en-us/windows/apps/phonelink/use-your-mobile-device-s-camera).
+
+Select the phone in the camera list, then choose **Use camera**. If it’s missing, check the phone for a permission prompt and select **Refresh**. Check the live picture in Studio before recording. You can keep using your laptop microphone.
 
 ## Place an image or video on a slide
 
@@ -100,19 +113,26 @@ Press the on-video play button in the editor to play or pause the timeline with 
 
 To cut an interval, click **Set start**, move the playhead, select **Set end**, then choose **Cut range**. The timeline shows the edited duration and adjusted markers. The project saves automatically and retains the last 30 undo steps across sessions.
 
+After cutting out the middle of one slide, select either remaining video piece near the cut and click **Merge** or press **M**. The two pieces become one editable clip. Playback and export skip the removed section, including its camera and sound. This also works within one inserted video. Pieces must touch and have matching settings. Separate takes keep their own histories.
+
+**Reopen projects with merged cuts in 0.5.0 or later.** Older versions can play footage you removed because they do not recognize cuts inside a single clip.
+
 | Key | Action |
 | --- | --- |
 | Space | Play or pause |
 | Left and right arrows | Step by 1/24 of a second |
 | Home and End | Jump to either end |
 | S / Delete | Split at the playhead / remove the selected clip |
-| M | Merge the selected video, audio or overlay with its matching neighbor at the nearest split. The pieces must touch and retain continuous source timing and matching settings. |
+| M | Merge with the nearest matching neighbor. Video can span a cut. Audio and overlay tracks require continuous source time. |
 | I / O / Esc | Set the start / end / clear the range |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 
-Choose the export resolution (540p, 720p or 1080p) beside **Export video**. Export writes a WebM with VP8 video, Opus audio and a separate `.markers.json` file with adjusted slide times in seconds. A name collision with an existing marker file adds a timestamp to the new marker filename.
+Choose the export resolution (540p, 720p or 1080p) and compression mode beside **Export video**. Export writes a WebM with Opus audio and a separate `.markers.json` file with adjusted slide times in seconds. A name collision with an existing marker file adds a timestamp to the new marker filename.
 
-**For the fastest export, keep the recording resolution selected.** The app automatically copies unchanged footage at its original quality. It renders changed sections such as overlays, camera adjustments and transitions, plus short stretches around cuts where needed. Changing the resolution or moving the camera for the whole recording requires more rendering. Static slides hold their picture between changes. Animated edits render at up to 24 frames per second. When the original soundtrack still matches the entire edit, the exporter also copies it directly.
+- **Fast** uses VP8. Keep the recording resolution to copy unchanged footage at its original quality. The app renders overlays, camera adjustments, transitions and short stretches around cuts where needed. Changing the resolution or moving the camera for the whole recording requires more rendering.
+- **Smaller file** re-encodes the video with VP9 at your chosen resolution. It takes longer and can change fine detail. Savings depend on the footage.
+
+Static slides hold their picture between changes. Animated edits render at up to 24 frames per second. Both modes copy the original soundtrack directly when it still matches the entire edit.
 
 ## Formats
 
@@ -146,7 +166,7 @@ The Electron renderer runs sandboxed with context isolation. The preload exposes
 
 ## Check for updates
 
-**Upgrading from 0.4.2 or earlier?** Install 0.4.9 once to get the new updater. Keep your existing projects in place.
+**Upgrading from 0.4.2 or earlier?** Install 0.5.0 once to get the new updater. Keep your existing projects in place.
 
 Installed builds check GitHub for stable releases shortly after startup. You can also choose **Check for updates** on Home or use the circular arrows in Studio. This check sends no decks, notes or recordings.
 
