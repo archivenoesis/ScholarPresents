@@ -33,21 +33,40 @@
   </div>
 </header>
 <dialog id="projects" aria-labelledby="projectsTitle">
-  <div class="info"><h2 id="projectsTitle">My projects</h2><button class="square" id="closeProjects" aria-label="Close projects"><i data-lucide="x"></i></button></div>
-  <p>New projects start empty. Import one deck and record as many videos as you need.</p>
+  <div class="homeHeader"><div class="homeWidth row">
+    <div class="brand"><img src="brand.svg" alt="">ScholarPresents</div><span>Home</span>
+    <button id="closeProjects" hidden><i data-lucide="arrow-left"></i>Back to project</button>
+    <small id="homeVersion"></small><button id="homeUpdates" class="outline"><i data-lucide="refresh-cw"></i>Check for updates</button>
+  </div></div>
+  <section class="homeWidth homeContent">
+    <h1 id="projectsTitle" tabindex="-1" autofocus>Your projects</h1>
+    <div class="row homeActions">
+      <button id="newProject" class="primary"><i data-lucide="file-plus-2"></i>New Project</button>
+      <button id="fromDeck" class="outline"><i data-lucide="folder-open"></i>Open File</button>
+      <button id="trySample"><i data-lucide="presentation"></i>Try sample</button>
+      <button id="showProjects"><i data-lucide="folder"></i>Projects folder</button>
+      <button id="loose" hidden><i data-lucide="history"></i><span></span></button>
+    </div>
+    <p id="projectStatus" role="status"></p>
+    <div class="info recent">
+      <h2 class="row"><i data-lucide="clock-3"></i>Recent Projects</h2>
+      <label class="row"><i data-lucide="search"></i><input id="projectSearch" type="search" placeholder="Search projects" aria-label="Search projects"></label>
+    </div>
+    <div id="projectList"></div>
+  </section>
+</dialog>
+<dialog id="newProjectName">
   <form id="createProject">
+    <h2>New Project</h2>
+    <p>Start with an empty workspace. You can add a deck when you’re ready.</p>
     <input id="projectName" maxlength="90" placeholder="Project name" aria-label="Project name">
-    <button class="primary"><i data-lucide="plus"></i>New project</button>
+    <div class="info"><button type="button" class="outline" id="cancelCreate">Cancel</button><button class="primary" type="submit">Create project</button></div>
   </form>
-  <div id="projectList"></div>
-  <div class="row homeActions"><button id="fromDeck" class="outline"><i data-lucide="upload"></i>Project from deck</button><button id="trySample">Try sample</button>
-  <button id="loose" hidden><i data-lucide="folder-open"></i><span></span></button></div>
-  <p id="projectStatus" role="status"></p>
 </dialog>
 <dialog id="removeProject">
   <h2>Delete project?</h2>
   <p id="removeSummary"></p>
-  <p>The project deck, slide media and all its recordings will move to the system trash. The app will erase its private script and slide placements. Your original deck and separate exports will stay in place.</p>
+  <p>The whole project folder, including private script, media and recordings, will move to the system trash. Your original deck and separate exports will stay in place.</p>
   <div class="info"><button class="outline" id="keepProject">Cancel</button><button id="confirmProject">Delete project</button></div>
 </dialog>
 <main id="studio">

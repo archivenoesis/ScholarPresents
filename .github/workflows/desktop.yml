@@ -127,7 +127,7 @@ jobs:
               esac
               gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "New projects start empty. Each deck has its own project, private script, slide media and recording library. Record more appends a full presentation with slide navigation. Rerecord slide replaces just the selected visit and keeps its history. Your private script now moves between the sidebar and the floating panel without showing duplicate notes. Update checks select the installer for your platform.
+                --notes "Home now lists recent projects with search, pins and folder shortcuts. New projects start empty. Each deck has one folder with its private script, slide placements, media, recordings and edit history. Keep that folder private and share exported videos separately.
 
           $note
 

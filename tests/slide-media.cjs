@@ -49,7 +49,7 @@ async function run() {
     await page.waitForFunction(n=>document.querySelector('#position').textContent.startsWith('Slide '+n+' of'),n)
   }
   const rect=()=>loc('mediaBox').boundingBox()
-  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('slide-items:'+document.body.dataset.project)||'{}'))
+  const read=()=>page.evaluate(async()=>{const state=await import('/ui/project-state.mjs');await state.flushState();return state.getMedia(document.body.dataset.project)})
   const pixel=(target,item)=>loc(target).evaluate((el,b)=>{
     const x=(b.x+b.width/2)*el.width,y=(b.y+b.height/2)*el.height
     return [...el.getContext('2d').getImageData(x,y,1,1).data]
@@ -57,7 +57,7 @@ async function run() {
   try {
     await click('trySample')
     await page.waitForSelector('#record:enabled')
-    lib=path.join(temp,'ScholarPresents',await page.evaluate(()=>document.body.dataset.project))
+    lib=path.join(temp,'ScholarPresents','Projects','Beyond the Horizon')
     await app.evaluate(({shell})=>{
       global.testUpdates.checkUpdates=async()=>global.testUpdates.releaseInfo({
         tag_name:'v9.0.1',assets:[{name:'ScholarPresents-Setup-x64.exe',size:123,state:'uploaded'}]

@@ -83,7 +83,7 @@ async function run() {
     await wait(500)
     await click('record')
     await page.waitForSelector('#rerecord')
-    const lib=path.join(temp,'ScholarPresents',await page.evaluate(()=>document.body.dataset.project))
+    const lib=path.join(temp,'ScholarPresents','Projects','Beyond the Horizon')
     const json=path.join(lib,fs.readdirSync(lib).find(n=>n.endsWith('.scholar.json')))
     const read=()=>JSON.parse(fs.readFileSync(json))
     const src=read(), original=path.join(lib,src.id+'.webm')

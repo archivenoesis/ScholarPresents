@@ -19,6 +19,7 @@ protocol.registerSchemesAsPrivileged([{
 let window, folder, active, sink
 const {projects,isProject}=require('./projects.cjs')
 let library,rootFolder,currentProject=null,pendingDeck
+let savingSlides=Promise.resolve(),slideWrites=0
 const {validId,recycleRecording}=require('./recordings.cjs')
 let recycling=false
 const videoPath = id => path.join(folder, id + '.webm')
@@ -168,7 +169,18 @@ const actions = {
     await fs.copyFile(path.join(root,'vendor',name),filePath)
     return true
   },
-  async projects() {return library.list()},
+  async projects() {await savingSlides;return library.list()},
+  async projectFolder(id) {
+    if(!id) return shell.openPath(path.join(rootFolder,'Projects'))
+    return shell.openPath(library.workspace(id))
+  },
+  saveSlides(id,state) {
+    if(!id || currentProject!==id) throw Error('Open this project first.')
+    slideWrites++
+    const write=savingSlides.then(()=>library.save(id,state)).finally(()=>{slideWrites--})
+    savingSlides=write.catch(()=>{})
+    return write
+  },
   async newProject(title) {
     if(sink) throw Error('Finish recording or exporting first.')
     const project=await library.create(title)
@@ -207,9 +219,12 @@ const actions = {
   async selectProject(id) {
     if(sink) throw Error('Finish recording or exporting first.')
     if(id!==null && !deckKeys.has(id)) throw Error('Open this project first.')
+    await savingSlides
+    const settings=id?await library.settings(id):null
     folder=id===null?rootFolder:library.workspace(id)
     currentProject=id
     active=null
+    return settings
   },
   async deleteProject(id) {
     if(sink || recycling || id===currentProject) throw Error('Close the project first.')
@@ -367,7 +382,7 @@ const actions = {
     })
     if (!filePath) return false
     if (path.extname(filePath).toLowerCase() !== '.webm') throw Error('Choose a .webm filename.')
-    if (/^(?:take-|project-)/i.test(path.relative(rootFolder,filePath))) {
+    if (/^(?:take-|project-|projects[\\/])/i.test(path.relative(rootFolder,filePath))) {
       throw Error('Use a different name to protect the original recording.')
     }
     await openSink(filePath)
@@ -409,6 +424,11 @@ app.whenReady().then(async () => {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.on('close', event => {
+    if(!sink && slideWrites) {
+      event.preventDefault()
+      savingSlides.then(()=>{if(!window.isDestroyed()) window.close()})
+      return
+    }
     if (!sink) return
     event.preventDefault()
     dialog.showMessageBox(window, { message: 'Please stop recording or finish the export before closing.' })

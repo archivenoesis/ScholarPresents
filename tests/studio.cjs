@@ -104,7 +104,7 @@ async function run() {
     await page.waitForFunction(() => document.querySelector('#player').dataset.ready==='true')
     await shot('editor')
     console.log('Markers',await page.locator('.marker').allTextContents())
-    const videoDir = path.join(temp,'ScholarPresents',await page.evaluate(()=>document.body.dataset.project))
+    const videoDir = path.join(temp,'ScholarPresents','Projects','three.pdf')
     const projectPath = path.join(videoDir,fs.readdirSync(videoDir).find(f => f.endsWith('.scholar.json')))
     const project = JSON.parse(fs.readFileSync(projectPath))
     console.log(project.markers,project.layers.camera.length,project.layers.peaks.length)

@@ -1,4 +1,5 @@
 import { $, notify } from './common.mjs'
+import { getNote, setNote } from './project-state.mjs'
 
 // This panel is a sibling of the preview. Its contents never enter a video
 // frame, media import, project manifest or export worker.
@@ -127,18 +128,13 @@ field.onkeydown=e=>{ e.stopPropagation();if(e.key==='Escape') dismiss() }
 field.oninput=()=>{
   if(!noteKey) return
   try {
-    if(field.value) localStorage.setItem(noteKey,field.value)
-    else localStorage.removeItem(noteKey)
+    const [,id,n]=JSON.parse(noteKey)
+    setNote(id,n,field.value)
     button.classList.toggle('filled',!!field.value)
   } catch { notify('Could not save this note on this device.') }
 }
 window.addEventListener('resize',()=>{if(!panel.hidden)show()})
-export function readNote(key,n) { return localStorage.getItem(JSON.stringify(['speaker-notes',key,n])) || '' }
-export function writeNote(key,n,value) {
-  const k=JSON.stringify(['speaker-notes',key,n])
-  if(value) localStorage.setItem(k,value)
-  else localStorage.removeItem(k)
-}
+export {getNote as readNote,setNote as writeNote}
 export function notesFor(name,number,reload=false) {
   const slot=$('editor').hidden?$('studioNotes'):$('editNotes')
   if(host.parentElement!==slot) { dismiss();slot.append(host) }
@@ -157,7 +153,7 @@ export function notesFor(name,number,reload=false) {
   if(reload || key!==noteKey) {
     noteKey=key
     $('noteTitle').textContent='Slide '+number+' script'
-    field.value=localStorage.getItem(noteKey) || ''
+    field.value=getNote(name,number)
     button.classList.toggle('filled',!!field.value)
     field.scrollTop=0
   }

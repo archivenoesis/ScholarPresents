@@ -6,9 +6,16 @@ const {validId}=require('./recordings.cjs')
 
 const isProject=id=>typeof id==='string' && /^project-[a-f0-9-]{36}$/.test(id)
 function projects(root,trash) {
+  const base=path.join(root,'Projects')
+  const folders=new Map()
   const workspace=id=>{
     if(!isProject(id)) throw Error('Invalid project.')
-    return path.join(root,id)
+    return folders.get(id)||path.join(root,id)
+  }
+  async function settings(id) {
+    const file=path.join(workspace(id),'slides.json')
+    try {return JSON.parse(await fs.readFile(file,'utf8'))}
+    catch(error) {if(error.code!=='ENOENT') throw error;return null}
   }
   async function info(id) {
     const dir=workspace(id)
@@ -22,23 +29,51 @@ function projects(root,trash) {
     return (await fs.readdir(dir)).filter(n=>n.endsWith('.scholar.json') && validId(n.slice(0,-13))).length
   }
   return {
-    workspace,
+    workspace,settings,
+    async save(id,state) {
+      await info(id)
+      const dir=workspace(id),temp=path.join(dir,randomUUID()+'.tmp')
+      await fs.writeFile(temp,JSON.stringify(state),{flag:'wx'})
+      await fs.rename(temp,path.join(dir,'slides.json'))
+    },
     async list() {
       const items=[]
-      for(const id of (await fs.readdir(root)).filter(isProject)) {
-        try {items.push({...await info(id),count:await count(workspace(id))})}
+      await fs.mkdir(base,{recursive:true})
+      for(const entry of await fs.readdir(base,{withFileTypes:true})) {
+        if(!entry.isDirectory() || entry.isSymbolicLink()) continue
+        const dir=path.join(base,entry.name)
+        try {
+          const {id}=JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'))
+          if(isProject(id)) folders.set(id,dir)
+        } catch { /* Ignore unrelated directories. */ }
+      }
+      const ids=new Set([...folders.keys(),...(await fs.readdir(root)).filter(isProject)])
+      for(const id of ids) {
+        try {
+          const dir=workspace(id),data=await info(id)
+          const updated=(await fs.stat(dir)).mtimeMs
+          items.push({...data,updated,count:await count(dir)})
+        }
         catch { /* Leave unrelated and incomplete folders alone. */ }
       }
-      return {items:items.sort((a,b)=>b.created-a.created),loose:await count(root)}
+      return {items:items.sort((a,b)=>b.updated-a.updated),loose:await count(root)}
     },
     async create(title) {
-      const id='project-'+randomUUID(), dir=workspace(id)
+      const id='project-'+randomUUID()
       const name=String(title||'').trim().slice(0,90) || 'Untitled project'
-      const data={id,name,format:null,source:null,created:Date.now()}
-      await fs.mkdir(dir)
+      let stem=name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,56).replace(/[. ]+$/,'')||'Untitled project'
+      if(/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(stem)) stem='_'+stem
+      await fs.mkdir(base,{recursive:true})
+      let dir,number=1
+      for(;;number++) {
+        dir=path.join(base,stem+(number===1?'':' ('+number+')'))
+        try {await fs.mkdir(dir);break} catch(error) {if(error.code!=='EEXIST') throw error}
+      }
+      const data={id,name:number===1?name:name+' ('+number+')',format:null,source:null,created:Date.now()}
       try {
         await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(data))
-        return {name,notesKey:id,empty:true}
+        folders.set(id,dir)
+        return {name:data.name,notesKey:id,empty:true}
       } catch(error) {
         await fs.rm(dir,{recursive:true,force:true}).catch(()=>{})
         throw error
@@ -64,6 +99,7 @@ function projects(root,trash) {
     async remove(id) {
       await info(id)
       await trash(workspace(id))
+      folders.delete(id)
     }
   }
 }

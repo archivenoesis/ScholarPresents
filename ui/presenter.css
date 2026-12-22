@@ -1,17 +1,47 @@
-#projects{width:min(740px,94vw);max-height:88vh;padding:28px}
+#projects{width:100vw;height:100vh;max-height:none;max-width:none;margin:0;border:0;border-radius:0;padding:0;background:#f7f8fc;color:#182237;overflow-y:auto}
 #projects[aria-busy]{cursor:progress}
 #projects[aria-busy] :is(button,input){pointer-events:none}
-#projects h2,#removeProject h2{margin:0;font-size:23px;letter-spacing:-.8px}
-#projects p,#projectList{color:var(--muted)}
-#createProject,#projectList>div{display:flex;gap:10px;align-items:center}
-#createProject{padding:16px;border-radius:12px;background:#f4f1ff;margin:20px 0}
-#projectName{font:inherit;flex:1;min-width:0;height:40px;border:1px solid #d7cfee;padding:0 12px;border-radius:8px}
-#projectList{max-height:45vh;overflow:auto}
-#projectList>div{border-bottom:1px solid var(--edge);padding:7px 0}
-#projectList .openProject{flex:1;min-width:0;align-items:start;flex-direction:column;gap:6px;height:64px}
-#projectList :is(strong,small){max-width:100%;text-overflow:ellipsis;overflow:hidden}
-#projectList small{color:var(--muted)}
-.homeActions{margin-top:20px;flex-wrap:wrap;color:var(--purple)}
+.homeHeader{background:white;border-bottom:1px solid var(--edge)}
+.homeWidth{width:min(976px,92%);margin:auto}
+.homeHeader .row{height:70px;gap:14px}
+.homeHeader span{padding-left:14px;border-left:1px solid var(--edge);color:var(--muted);margin-right:auto}
+.homeHeader button{font-size:12px;height:35px}
+.homeHeader small,#projects p,#projectList small,#projects time{color:#657087}
+.homeContent{padding:52px 0 145px}
+.homeContent h1{font-size:32px;letter-spacing:-1.2px;margin:0;outline:none}
+.homeActions{margin:24px 0 40px;gap:12px;flex-wrap:wrap}
+.homeActions button{height:45px;padding:0 18px}
+.homeActions button:not(.primary,.outline){color:#525e73;padding:0 10px}
+.recent{margin-bottom:15px}
+.recent h2{font-size:16px;margin:0}
+.recent label{background:white;border-radius:8px;border:1px solid var(--edge);padding:9px 13px;color:var(--muted)}
+.recent input{outline:none;background:none;border:0;font:inherit;width:200px}
+.recent label:focus-within{outline:2px solid var(--purple)}
+#projectList{background:white;border:1px solid var(--edge);border-radius:13px;box-shadow:0 2px 4px #15224a06}
+#projectList>section{text-align:center;padding:55px 20px}
+#projectList>section svg{display:block;width:32px;height:32px;color:#949db2;margin:0 auto 16px}
+#projectList>section p{margin:6px 0 0}
+#projectList>div{position:relative;display:flex;align-items:center;gap:6px;padding-right:14px;border-radius:12px}
+#projectList>div+div{border-top:1px solid #eef0f6}
+#projectList>div:hover{background:#f7f6ff}
+#projectList .openProject{flex:1;min-width:0;height:80px;text-align:left;gap:15px;padding:0 20px;background:transparent}
+.openProject>svg{width:41px;height:41px;background:#f0eeff;color:#6342c6;padding:10px;border-radius:10px}
+.openProject span{flex:1;min-width:0}
+.openProject :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis}
+.openProject small{margin-top:5px}
+.openProject time,#projectList .outline{font-size:12px}
+#projectList .outline{height:32px}
+#projectList .square{color:#69758b}
+#projectList .square[aria-pressed=true]{color:var(--purple)}
+#projectList .square[aria-pressed=true] svg{fill:currentColor}
+.projectOptions{position:absolute;z-index:2;right:12px;top:61px;background:white;border:1px solid var(--edge);box-shadow:0 9px 25px #26366121;padding:6px;border-radius:10px}
+.projectOptions.above{top:auto;bottom:61px}
+#projectList .projectOptions button{padding:0 12px;width:100%;font-size:13px;justify-content:start}
+#projectList .projectOptions .deleteProject{color:#b62847}
+#projectList .projectOptions .deleteProject:hover{background:#ffedf2}
+#newProjectName{width:425px}
+#newProjectName h2,#removeProject h2{margin:0;font-size:22px;letter-spacing:-.8px}
+#projectName{font:inherit;width:100%;height:42px;border:1px solid #d7cfee;padding:0 12px;border-radius:8px;margin:6px 0 24px}
 #blankProject{display:none}
 body.blank:not(.retaking) #studio>:not(#blankProject){display:none}
 body.blank:not(.retaking) #blankProject{margin:auto;display:flex;flex-direction:column;align-items:center;max-width:80%;text-align:center}

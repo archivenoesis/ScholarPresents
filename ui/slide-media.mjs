@@ -7,7 +7,7 @@ import { videoButton } from './video-button.mjs'
 import { slideSound } from './devices.mjs'
 
 const frame=$('frame'),box=$('mediaBox'),tools=$('slideTools')
-const storageKey=deck=>'slide-items:'+deck
+import {getMedia,setMedia} from './project-state.mjs'
 const deckUrl=(deck,file)=>'studio://local/slide-media/'+deck+'/'+file
 const isVideo=item=>item.type==='video'
 
@@ -118,7 +118,7 @@ export function slideMedia(repaint) {
     else delete pages[number]
     thumbnail()
     try {
-      localStorage.setItem(storageKey(deck),JSON.stringify(pages))
+      setMedia(deck,pages)
       return true
     } catch {
       notify('Unable to save this slide layout. Check available storage.')
@@ -342,7 +342,7 @@ export function slideMedia(repaint) {
     },
     setDeck(key) {
       deck=key
-      try {pages=JSON.parse(localStorage.getItem(storageKey(deck))||'{}')} catch {pages={}}
+      try {pages=getMedia(deck)} catch {pages={}}
     },
     async prepare(n) {
       try {return await prepareSlide(list(n),deck)}

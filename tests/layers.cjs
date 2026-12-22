@@ -8,8 +8,7 @@ async function run(folder,media) {
   // Only reuse generated test fixtures. Work on a separate temporary copy.
   assert(/^studio-[a-zA-Z0-9]+$/.test(folder))
   const temp=fs.mkdtempSync(path.join(dir,'layers-'))
-  const library=path.join(dir,folder,'ScholarPresents')
-  const src=fs.readdirSync(library).filter(n=>n.startsWith('project-')).map(n=>path.join(library,n)).find(p=>fs.readdirSync(p).some(n=>n.endsWith('.scholar.json') && JSON.parse(fs.readFileSync(path.join(p,n))).markers.length===4)) || library
+  const src=path.join(dir,folder,'ScholarPresents','Projects','three.pdf')
   const dst=path.join(temp,'ScholarPresents')
   const json=fs.readdirSync(src).find(name=>name.endsWith('.scholar.json'))
   const take=JSON.parse(fs.readFileSync(path.join(src,json)))

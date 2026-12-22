@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('studio', {
   discardVersion:call('discardVersion'),
   openDeck: call('openDeck'),
   projects: call('projects'),
+  projectFolder: call('projectFolder'),
+  saveSlides: call('saveSlides'),
   newProject: call('newProject'),
   importProject: call('importProject'),
   saveDeck: call('saveDeck'),
