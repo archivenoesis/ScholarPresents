@@ -102,7 +102,7 @@ h2{margin:0;font-size:19px}
 .row #notesButton{font-size:12px;padding:0 9px;height:32px;gap:6px}
 #notesButton.filled{color:var(--purple)}
 #notePanel{position:fixed;background:white;padding:10px 15px 15px;width:332px;border:1px solid var(--edge);border-radius:13px;box-shadow:0 8px 32px #20203f26;z-index:15}
-#noteText{display:block;width:100%;margin:6px 0 9px;font:15px/1.5 Inter,sans-serif;resize:vertical;max-height:55vh;background:#faf9ff;color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:12px;outline-color:var(--purple)}
+#notePanel #scriptText{display:block;width:100%;margin:6px 0 9px;font:15px/1.5 Inter,sans-serif;resize:vertical;max-height:55vh;background:#faf9ff;color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:12px;outline-color:var(--purple)}
 #notePanel small{font-size:11px}
 @media(max-width:1100px){#editNotes button span{display:none}}
 #checkUpdates{font-size:12px;font-weight:550;height:32px;gap:6px;padding:0 9px;color:var(--muted)}

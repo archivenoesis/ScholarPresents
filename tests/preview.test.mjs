@@ -4,18 +4,18 @@ import updates from '../desktop/updates.cjs'
 import {resizeItem} from '../shared/placement.mjs'
 import {newEdit,overlayBox,ripple} from '../shared/timeline.mjs'
 
-const stable=tag_name=>({tag_name,assets:[{name:'ScholarPresents-Setup-x64.exe',size:100,state:'uploaded'}]})
+const stable=tag=>({tag_name:updates.prefix+tag,assets:[{name:updates.installer,size:100,state:'uploaded'}]})
 test('compare numeric versions and prefer a matching stable release over a preview',()=>{
   assert.equal(updates.releaseInfo(stable('v0.10.1'),'0.9.9').status,'available')
   assert.equal(updates.releaseInfo(stable('v1.0.0'),'1.0.0-preview.1').status,'available')
   assert.equal(updates.releaseInfo(stable('0.3.0'),'0.3.0').status,'current')
   assert.equal(updates.releaseInfo(stable('v0.3.0'),'0.4.0-preview.1').status,'ahead')
 })
-test('only offer the Windows asset on a verified stable tag',()=>{
+test('only offer the platform asset on a verified stable tag',()=>{
   const candidate=stable('v1.2.3')
   candidate.assets[0].browser_download_url='https://invalid.example/'
   assert.equal(updates.updateLink(updates.releaseInfo(candidate,'1.0.0'),'installer'),
-    'https://github.com/archivenoesis/ScholarPresents/releases/download/v1.2.3/ScholarPresents-Setup-x64.exe')
+    'https://github.com/archivenoesis/ScholarPresents/releases/download/'+updates.prefix+'v1.2.3/'+updates.installer)
   for(const bad of [{...candidate,draft:true},{...candidate,prerelease:true},stable('../foo'),stable('v2.0.0-dev')])
     assert.throws(()=>updates.releaseInfo(bad))
   for(const info of [updates.releaseInfo({...candidate,assets:[]},'1.0.0'),updates.releaseInfo(candidate,'2.0.0')])

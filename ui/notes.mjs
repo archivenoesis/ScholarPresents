@@ -2,14 +2,15 @@ import { $, notify } from './common.mjs'
 
 // This panel is a sibling of the preview. Its contents never enter a video
 // frame, media import, project manifest or export worker.
-const host=$('notes'),button=$('notesButton'),panel=$('notePanel'),field=$('noteText')
+const host=$('notes'),button=$('notesButton'),panel=$('notePanel'),field=$('scriptText')
 let pinned=false, timer, noteKey
-const rail=$('scriptRail'),script=$('scriptText')
+const rail=$('scriptRail'),body=$('scriptBody')
 let size=Number(localStorage.scriptFont)||17
 const expanded={studio:localStorage.scriptOpen==='true',editor:false}
 function textSize(next) {
   size=Math.max(13,Math.min(32,next))
   rail.style.setProperty('--script-size',size+'px')
+  panel.style.setProperty('--script-size',size+'px')
   $('smallerScript').disabled=size<=13
   $('largerScript').disabled=size>=32
 }
@@ -20,6 +21,7 @@ for(const [id,step] of [['smallerScript',-2],['largerScript',2]]) $(id).onclick=
 }
 
 function openScript(value) {
+  if(value && !panel.hidden) dismiss()
   const mode=$('editor').hidden?'studio':'editor'
   expanded[mode]=value
   $('toggleScript').setAttribute('aria-expanded',String(value))
@@ -29,7 +31,7 @@ function openScript(value) {
     try {localStorage.scriptOpen=String(value)} catch {}
   }
 }
-$('toggleScript').onclick=()=>openScript($('scriptBody').hidden)
+$('toggleScript').onclick=()=>openScript(body.hidden)
 const opacity=$('noteOpacity')
 opacity.value=localStorage.noteOpacity||'78'
 opacity.oninput=()=>{
@@ -79,16 +81,31 @@ $('resetNote').onclick=()=>{
   localStorage.removeItem('notePosition')
   place()
 }
+function moveScript(container) {
+  const scroll=field.scrollTop
+  container.children[0].after(field)
+  field.scrollTop=scroll
+}
 function show() {
   if(!noteKey) return
   clearTimeout(timer)
-  panel.hidden=false
+  if(panel.hidden) {
+    body.hidden=true
+    rail.classList.remove('expanded')
+    $('toggleScript').setAttribute('aria-expanded','false')
+    panel.hidden=false
+    moveScript(panel)
+    button.querySelector('span').textContent='Dock script'
+  }
   place(position)
   button.setAttribute('aria-expanded','true')
 }
 function hide() {
-  if(pinned || field===document.activeElement) return
+  if(panel.hidden || pinned || field===document.activeElement) return
   panel.hidden=true
+  openScript(expanded[$('editor').hidden?'studio':'editor'])
+  moveScript(body)
+  button.querySelector('span').textContent='Float script'
   button.setAttribute('aria-expanded','false')
 }
 function dismiss() {
@@ -97,20 +114,18 @@ function dismiss() {
   button.setAttribute('aria-pressed','false')
   hide()
 }
-button.onpointerenter=show
+button.onpointerenter=()=>{if(body.hidden) show()}
 panel.onpointerenter=()=>clearTimeout(timer)
 host.onpointerleave=()=>{clearTimeout(timer);timer=setTimeout(hide,250)}
 button.onclick=()=>{
-  if(pinned) return dismiss()
+  if(pinned) return openScript(true)
   pin();show()
 }
 $('closeNote').onclick=dismiss
-field.onfocus=pin
+field.onfocus=()=>{if(!panel.hidden) pin()}
 field.onkeydown=e=>{ e.stopPropagation();if(e.key==='Escape') dismiss() }
-field.oninput=script.oninput=event=>{
+field.oninput=()=>{
   if(!noteKey) return
-  const other=event.target===script?field:script
-  other.value=event.target.value
   try {
     if(field.value) localStorage.setItem(noteKey,field.value)
     else localStorage.removeItem(noteKey)
@@ -141,9 +156,8 @@ export function notesFor(name,number,reload=false) {
   const key=JSON.stringify(['speaker-notes',name,number])
   if(reload || key!==noteKey) {
     noteKey=key
-    $('noteTitle').textContent='Slide '+number+' notes'
-    script.value=field.value=localStorage.getItem(noteKey) || ''
-    script.scrollTop=0
+    $('noteTitle').textContent='Slide '+number+' script'
+    field.value=localStorage.getItem(noteKey) || ''
     button.classList.toggle('filled',!!field.value)
     field.scrollTop=0
   }

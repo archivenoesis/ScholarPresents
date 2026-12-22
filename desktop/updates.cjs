@@ -1,13 +1,16 @@
 const current=require('../package.json').version
 const repository='archivenoesis/ScholarPresents'
-const endpoint='https://api.github.com/repos/'+repository+'/releases/latest'
+const prefix=process.platform==='darwin'?'macos-':process.platform==='linux'?'linux-':''
+const endpoint='https://api.github.com/repos/'+repository+'/releases'+(prefix?'?per_page=100':'/latest')
 const releases='https://github.com/'+repository+'/releases'
-const installer='ScholarPresents-Setup-x64.exe'
+const installer=prefix==='macos-'?'ScholarPresents-macOS-universal.dmg':
+  prefix==='linux-'?'ScholarPresents-Linux-x64.deb':'ScholarPresents-Setup-x64.exe'
 
 // The latest endpoint supplies stable releases only. A local preview must
 // upgrade to the stable version with the same major, minor and patch.
 function releaseInfo(data,installed=current) {
-  const match=/^v?(\d{1,8})\.(\d{1,8})\.(\d{1,8})$/.exec(data?.tag_name)
+  const tag=data?.tag_name||''
+  const match=tag.startsWith(prefix) && /^v?(\d{1,8})\.(\d{1,8})\.(\d{1,8})$/.exec(tag.slice(prefix.length))
   if(!match || data.draft || data.prerelease) throw Error('GitHub did not return a stable release.')
   const [base,suffix]=installed.split('-')
   const parts=base.split('.').map(Number)
@@ -27,15 +30,20 @@ async function checkUpdates(request=fetch) {
   if(response.status===403 || response.status===429) throw Error('GitHub is limiting requests. Try again later.')
   if(response.status===404) throw Error('No public release was found.')
   if(!response.ok) throw Error('GitHub is unavailable. Please try again later.')
-  return releaseInfo(await response.json())
+  const data=await response.json()
+  if(!prefix) return releaseInfo(data)
+  const latest=data.filter(r=>!r.draft && !r.prerelease && r.tag_name.startsWith(prefix+'v'))
+    .sort((a,b)=>b.tag_name.localeCompare(a.tag_name,'en',{numeric:true}))[0]
+  if(!latest) throw Error('No public release was found.')
+  return releaseInfo(latest)
 }
 
 // Never open a URL supplied by the renderer or by the remote JSON.
 function updateLink(info,action) {
-  if(action==='notes') return releases+(info?'/tag/'+info.tag:'/latest')
+  if(action==='notes') return releases+(info?'/tag/'+info.tag:prefix?'':'/latest')
   if(action==='installer' && info?.status==='available' && info.downloadable)
     return releases+'/download/'+info.tag+'/'+installer
   throw Error('Check for an available update first.')
 }
 
-module.exports={current,releaseInfo,checkUpdates,updateLink}
+module.exports={current,releaseInfo,checkUpdates,updateLink,prefix,installer}

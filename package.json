@@ -1,7 +1,8 @@
 {
   "name": "scholarpresents",
-  "version": "0.4.0",
-  "description": "Record narrated slides and edit video by slide change, locally on Windows.",
+  "version": "0.4.1",
+  "description": "Record narrated slides and edit presentation videos locally.",
+  "homepage": "https://archivenoesis.github.io/ScholarPresents/",
   "main": "desktop/main.cjs",
   "scripts": {
     "prepare:app": "node tools/prepare.cjs",
@@ -23,6 +24,23 @@
       "shared/**",
       "package.json"
     ],
+    "mac": {
+      "icon": "vendor/icon.png",
+      "category": "public.app-category.education",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Include your camera in slide recordings.",
+        "NSMicrophoneUsageDescription": "Record your narration alongside your slides."
+      },
+      "artifactName": "ScholarPresents-macOS-universal.${ext}"
+    },
+    "linux": {
+      "icon": "vendor/icon.png",
+      "category": "Education",
+      "maintainer": "ScholarPresents contributors <148862704+MarkCelesteria@users.noreply.github.com>",
+      "artifactName": "ScholarPresents-Linux-x64.${ext}"
+    },
     "win": {
       "icon": "vendor/icon.png",
       "signExecutable": false

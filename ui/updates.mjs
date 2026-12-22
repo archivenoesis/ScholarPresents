@@ -24,10 +24,10 @@ async function check() {
     $('downloadUpdate').hidden=!download
     $('updateAgain').hidden=download
     $('updateDetail').textContent=info.error || (download?
-      'Download the Windows installer in your browser. Close ScholarPresents before running it.':
+      'Download the installer in your browser. Close ScholarPresents before running it.':
       info.status==='available'?'The installer is still being prepared. Check again later.':
       info.status==='ahead'?'Keep this build to try the newest features. No downgrade is needed.':
-      'This is the latest public version of ScholarPresents for Windows.')
+      'This is the latest public version for your operating system.')
   } catch {
     $('availableVersion').textContent='Unavailable'
     $('updateStatus').textContent='Couldn’t check for updates'

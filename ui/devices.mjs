@@ -112,7 +112,7 @@ async function toggle(kind, replace = false) {
     if (streams[kind] === stream) disconnect(kind)
     const device = audio ? 'Microphone' : 'Camera'
     notify(error.name === 'NotAllowedError'
-      ? device + ' permission denied. Allow desktop apps in Windows Privacy & security settings, then try again.'
+      ? device + ' permission denied. Check your system privacy settings, then try again.'
       : device + ' unavailable. Check the selected device, close other apps using it and try again.')
     select.value = ''
   } finally { button.disabled = select.disabled = false }

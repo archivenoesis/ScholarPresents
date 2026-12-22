@@ -135,7 +135,7 @@ async function run() {
     await click('toggleScript')
     await loc('scriptText').fill(cue)
     await click('largerScript')
-    assert.equal(await loc('noteText').inputValue(),cue)
+    assert.equal(await loc('scriptText').inputValue(),cue)
     const sidebar=await loc('scriptText').boundingBox()
     assert(sidebar.x+sidebar.width<(await loc('canvas').boundingBox()).x)
     assert(await canvasPixels()===prior,'Script must stay outside the captured canvas')

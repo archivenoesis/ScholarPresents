@@ -207,10 +207,9 @@
   </section>
 </main>
 <div id="notes" hidden>
-  <button id="notesButton" aria-label="Presenter notes" aria-expanded="false" aria-pressed="false" title="Hover for notes. Click to pin."><i data-lucide="notebook-pen"></i><span>Notes</span></button>
+  <button id="notesButton" aria-label="Float private script" aria-expanded="false" aria-pressed="false" title="Hover to read a collapsed script. Click to float or dock it."><i data-lucide="notebook-pen"></i><span>Float script</span></button>
   <div id="notePanel" hidden>
     <div class="info" id="noteDrag" title="Drag to move notes"><i data-lucide="grip-vertical"></i><strong id="noteTitle"></strong><button id="resetNote" class="square" title="Reset position and size" aria-label="Reset note position and size"><i data-lucide="rotate-ccw"></i></button><button id="closeNote" class="square" aria-label="Close notes"><i data-lucide="x"></i></button></div>
-    <textarea id="noteText" aria-label="Private slide notes" placeholder="Add your talking points…" rows="7"></textarea>
     <div class="noteFoot"><small title="Saved on this device. Excluded from video."><i data-lucide="eye-off"></i> Private</small><label>Opacity <input type="range" id="noteOpacity" min="35" max="100" value="78" aria-label="Notes background opacity"></label></div>
     <div id="noteResize" title="Drag to resize notes" aria-label="Resize notes"><i data-lucide="move-diagonal-2"></i></div>
   </div>
@@ -264,7 +263,7 @@
   <h2 id="deleteTitle">Delete entire recording?</h2>
   <strong id="deleteName"></strong>
   <small id="deleteDate"></small>
-  <p>The original video, edits, imported copies and all saved slide takes will move to the Windows Recycle Bin together.</p>
+  <p>The original video, edits, imported copies and all saved slide takes will move to your system’s Trash or Recycle Bin together.</p>
   <p>Your source deck, private script and exported videos will stay in place.</p>
   <p id="deleteError" role="alert" hidden></p>
   <div class="info">

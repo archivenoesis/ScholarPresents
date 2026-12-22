@@ -11,7 +11,13 @@ async function findOffice() {
     const binary = path.join(root, 'LibreOffice', 'program', 'soffice.com')
     try { await fs.access(binary); return binary } catch {}
   }
-  throw Error('Install LibreOffice in Program Files to open PowerPoint or .doc files, or save a PDF or .docx copy.')
+  const candidates=process.platform==='darwin'
+    ? ['/Applications/LibreOffice.app/Contents/MacOS/soffice',path.join(os.homedir(),'Applications/LibreOffice.app/Contents/MacOS/soffice')]
+    : ['/usr/bin/libreoffice','/usr/bin/soffice','/snap/bin/libreoffice']
+  for(const binary of candidates) {
+    try { await fs.access(binary,fs.constants.X_OK); return binary } catch {}
+  }
+  throw Error('Install LibreOffice to open PowerPoint or .doc files, or save a PDF or .docx copy.')
 }
 
 const settings = `<?xml version="1.0" encoding="UTF-8"?>

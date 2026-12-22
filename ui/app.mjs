@@ -185,7 +185,7 @@ $('focus').onclick = () => focusMode(!document.body.classList.contains('focus'))
 function controls() {
   const live = !!recording, paused = recording?.paused
   $('open').disabled = $('library').disabled = live
-  $('scriptText').readOnly=live
+
   $('editorTab').disabled = live || !!retake || !$('player').dataset.take
   $('checkUpdates').disabled=$('addSlideMedia').disabled=quality.disabled=$('cameraQuality').disabled=$('scriptButton').disabled=$('cancelRetake').disabled=live
   $('pause').hidden = $('status').hidden = !live

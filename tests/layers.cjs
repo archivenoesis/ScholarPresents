@@ -111,7 +111,7 @@ async function run(folder,media) {
     await shot('multi')
     await page.locator('#notesButton').hover()
     await page.waitForSelector('#notePanel')
-    await page.locator('#noteText').fill('PRIVATE NOTE - NEVER RENDER')
+    await page.locator('#notePanel #scriptText').fill('PRIVATE NOTE - NEVER RENDER')
     await shot('notes')
     await click('closeNote')
     const stats=await page.evaluate(async()=>{
