@@ -5,8 +5,8 @@
 | Platform | Installer |
 | --- | --- |
 | Windows x64 | [EXE](https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe) · Unsigned. You may see a publisher warning. |
-| macOS, Apple silicon and Intel | [Universal DMG](https://github.com/archivenoesis/ScholarPresents/releases/tag/macos-v0.4.2) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
-| Ubuntu and Debian x64 | [DEB](https://github.com/archivenoesis/ScholarPresents/releases/tag/linux-v0.4.2) · Open the package with your system installer. |
+| macOS, Apple silicon and Intel | [Universal DMG](https://github.com/archivenoesis/ScholarPresents/releases/tag/macos-v0.4.3) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
+| Ubuntu and Debian x64 | [DEB](https://github.com/archivenoesis/ScholarPresents/releases/tag/linux-v0.4.3) · Open the package with your system installer. |
 
 Each release includes an optional SHA256SUMS.txt file. Compare its SHA-256 checksum to the one calculated from your installer to check that the downloaded bytes match the release.
 
@@ -119,7 +119,15 @@ The Electron renderer runs sandboxed with context isolation. The preload exposes
 
 ## Check for updates
 
-Select **Check for updates** beside the app name. On smaller screens use the circular arrows icon. This manual check requests the latest public ScholarPresents release from GitHub. It sends no decks, notes or recordings. If a newer stable release has an installer for your platform, **Download installer** opens its GitHub download in your browser. Close the app and run the downloaded installer when ready. Preview builds can be ahead of the public release.
+**Upgrading from 0.4.2 or earlier?** Install 0.4.3 once to get the new updater. Keep your existing projects in place.
+
+Installed builds check GitHub for stable releases shortly after startup. You can also choose **Check for updates** on Home or use the circular arrows in Studio. This check sends no decks, notes or recordings.
+
+On Windows and Debian-based Linux, select **Download update**. Close the dialog to keep working while the download runs. Reopen it to see progress or select **Restart to update** after verification. Windows can also apply a downloaded update on normal exit. Linux may ask for administrator approval. Finish recording or exporting before restarting.
+
+Mac builds currently use ad-hoc signing. Use **Download Mac disk image** to replace the app in Applications. The updater does not downgrade preview builds.
+
+The release workflow publishes `latest.yml` and a block map alongside the Windows EXE, and `latest-linux.yml` alongside the Linux DEB. These files belong to the updater. The app reads the feed for the exact platform tag, checks the target version and filename, and verifies the package against the SHA-512 checksum in that feed.
 
 ## Develop on Windows
 
