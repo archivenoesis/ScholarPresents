@@ -30,9 +30,11 @@ Choose **… → Delete project** and confirm to move the whole project folder t
 
 ## Record a talk
 
+Large PDFs load on demand. The sidebar renders thumbnails near the visible slides first. The first import of a new PowerPoint uses LibreOffice. Importing the identical file again in the same session can reuse a verified PDF from an existing project. Each import still creates independent copies of the deck and its media.
+
 1. Launch **ScholarPresents**. Choose **Open File** for your presentation or **Try sample** for five example slides.
 2. The camera and mic start on in Studio once you grant permission. You can switch either off for the session. Use the chevron to select an input. Speak and watch the private waveform beside the mic. The number shows peak level in dBFS. Amber means loud and red means close to clipping. Lower your input gain if you frequently see red.
-3. Drag the camera to move it and use the corner handle to resize it. Choose a circle, square, rectangle, rounded rectangle or portrait crop and set mirroring in the camera menu. Select a camera resolution from 360p to 1080p. Choose 540p, 720p or 1080p recording resolution beside Float script. Actual detail depends on the webcam, slide source and PC. The handle and mic waveform stay out of your video.
+3. Drag the camera to move it and use the corner handle to resize it. Open the arrow beside **Camera** and choose a shape from the grid. Studio remembers your choice of circle, oval, square, rounded square, rectangle, rounded rectangle, portrait, arch, hexagon or diamond. The same menu controls mirroring and camera resolution from 360p to 1080p. Choose 540p, 720p or 1080p recording resolution beside Float script. Actual detail depends on the webcam, slide source and PC. The handle and mic waveform stay out of your video.
 4. Select **Start recording**. Navigate with the thumbnails, arrow keys, Page Up or Page Down. Home and End jump to the first and last slides. **F** toggles focus mode. **Space** pauses and resumes capture.
 5. Select **Stop recording** to save the take and open the editor. Devices switch off when you enter the editor.
 
@@ -84,7 +86,7 @@ Select a slide clip and choose **Rerecord slide**, then start and stop recording
 | Track | Editing controls |
 | --- | --- |
 | Video | Drag the ruler to scrub. Select a clip, split it, drag an edge inward to trim it, or delete it. Video trims and cuts close the gap on every track. Click the arrow button where two clips meet to choose Cut, Dissolve, Wipe or Push and set the duration. This also works between two imported videos. Apply a transition globally or at the end of one clip. |
-| Camera | Select the camera in the preview or click its track. Drag to reposition and use the corner to resize. Choose the shape, mirroring and visibility for a clip or the whole recording. Restore the recorded placement at any time. |
+| Camera | Select the camera in the preview or click its track. Use **Apply to** to change one clip or the whole recording. Choose a new shape without losing recorded camera movements. Drag to reposition and use the corner to resize. Restore the recorded placement at any time. |
 | Overlay | Choose **Add overlay** for a PNG, JPEG, WebP or video. Drag it in the preview to position it. The inspector controls size, opacity, fade, volume and stacking. Drag its timeline block to change when it appears, or trim the edges. |
 | Audio | Adjust narration volume, mute narration, silence a selected interval, or split, move, trim, fade and delete audio independently. Select an imported video and choose **Detach audio** to move its soundtrack to this track. |
 
@@ -104,10 +106,13 @@ To cut an interval, click **Set start**, move the playhead, select **Set end**, 
 | Left and right arrows | Step by 1/24 of a second |
 | Home and End | Jump to either end |
 | S / Delete | Split at the playhead / remove the selected clip |
+| M | Merge the selected video, audio or overlay with its matching neighbor at the nearest split. The pieces must touch and retain continuous source timing and matching settings. |
 | I / O / Esc | Set the start / end / clear the range |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 
-Choose the export resolution (540p, 720p or 1080p) beside **Export video**. Export writes a WebM with VP8 video, Opus audio and a separate `.markers.json` file with adjusted slide times in seconds. Unedited exports at the original resolution copy the original video. Edited exports use a background worker and render at 24 fps. A name collision with an existing marker file adds a timestamp to the new marker filename.
+Choose the export resolution (540p, 720p or 1080p) beside **Export video**. Export writes a WebM with VP8 video, Opus audio and a separate `.markers.json` file with adjusted slide times in seconds. A name collision with an existing marker file adds a timestamp to the new marker filename.
+
+**For the fastest export, keep the recording resolution selected.** The app automatically copies unchanged footage at its original quality. It renders changed sections such as overlays, camera adjustments and transitions, plus short stretches around cuts where needed. Changing the resolution or moving the camera for the whole recording requires more rendering. Static slides hold their picture between changes. Animated edits render at up to 24 frames per second. When the original soundtrack still matches the entire edit, the exporter also copies it directly.
 
 ## Formats
 

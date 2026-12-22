@@ -1,6 +1,6 @@
 import { $, label, during, notify, problem } from './common.mjs'
 import { timecode, clamp, cameraBox, shapes, shapeOf } from '/shared/model.mjs'
-import { key, newEdit, endOf, contains, scene, ripple, splitTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence, narrationWindows } from '/shared/timeline.mjs'
+import { key, newEdit, endOf, contains, scene, ripple, splitTrack, mergeTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence, narrationWindows } from '/shared/timeline.mjs'
 import { exportTake, inspectMedia } from './media.mjs'
 import { shutDown } from './devices.mjs'
 import { prepareSlide } from './slide-media.mjs'
@@ -9,6 +9,7 @@ import { layerData,slotOf,slideFile,isVoice,originalOf,useVersion,references,app
 import { videoButton } from './video-button.mjs'
 import { Preview } from './preview.mjs'
 import { Waveforms } from './waveform-view.mjs'
+import { shapePicker } from './shape-picker.mjs'
 import { scheduleHistory, removeHistory, expired } from '/shared/retention.mjs'
 import { notesFor } from './notes.mjs'
 
@@ -291,6 +292,7 @@ function highlight() {
   document.querySelectorAll('.clip').forEach(node=>node.classList.toggle('selected',node.dataset.key===selectedId))
   $('remove').disabled=!selected() || track==='camera' || (track==='video' && edit.video.length===1)
   $('split').disabled=track==='camera' || !selected()
+  $('merge').disabled=$('split').disabled || edit[track].length<2
 }
 for(const which of tracks) {
   $(which+'Tab').onclick=()=>select(which)
@@ -356,6 +358,9 @@ $('split').onclick=()=>mutate(()=>{
   if(!splitTrack(parts,preview.time)) throw Error('Place the playhead inside the selected clip to split it.')
   edit[track].splice(i,1,...parts)
   selectedId=parts[1].id
+})
+$('merge').onclick=()=>mutate(()=>{
+  selectedId=mergeTrack(edit[track],selectedId,preview.time,track==='video'?take.versions:null).id
 })
 function block(which,c,title,part) {
   const node=create('div','clip')
@@ -803,6 +808,7 @@ function inspector() {
     input.value=currentValue
     input.onchange=()=>apply(input.value)
     label.append(input);panel.append(label)
+    return input
   }
   const gain=(name,c)=>range(name,'gain',Math.round(100*c.gain),100,1,'%',v=>selected().gain=v/100)
   const separate=()=>action('Detach audio',()=>mutate(()=>{
@@ -868,12 +874,16 @@ function inspector() {
     const pose=current().camera
     if(!pose) return add('p','Choose a point with visible camera footage to change its position.')
     range('Size','cameraSize',Math.round(pose.width*100),52,.5,'%',v=>positionLayer({...pose,width:v/100}),9.5)
-    choice('Shape','editShape',shapes,shapeOf(pose),
-      v=>mutate(()=>positionLayer({...pose,shape:v,circle:v==='circle'})))
+    shapePicker(choice('Shape','editShape',shapes,shapeOf(pose),v=>mutate(()=>{
+      // Shape changes keep the camera's recorded motion and per-clip size.
+      cameraTarget().cameraShape=v
+      if(scope==='all') for(const shot of edit.video) delete shot.cameraShape
+    })))
     check('Mirror camera','editMirror',pose.mirror,v=>positionLayer({...pose,mirror:v}))
     action('Restore recorded position',()=>mutate(()=>{
       delete cameraTarget().camera
-      if(scope==='all') for(const shot of edit.video) delete shot.camera
+      delete cameraTarget().cameraShape
+      if(scope==='all') for(const shot of edit.video) {delete shot.camera;delete shot.cameraShape}
     }),'resetCamera')
     add('p','Drag the camera in the preview to move it. Drag the corner to resize.')
   } else if(track==='audio') {
@@ -982,7 +992,7 @@ document.addEventListener('keydown',e=>{
     if(['z','y'].includes(e.key.toLowerCase())) { e.preventDefault(); undo(e.shiftKey || e.key.toLowerCase()==='y') }
     return
   }
-  const id={ArrowLeft:'back',ArrowRight:'forward',s:'split',i:'in',o:'out',Escape:'clear',Delete:'remove'}[e.key]
+  const id={ArrowLeft:'back',ArrowRight:'forward',s:'split',m:'merge',i:'in',o:'out',Escape:'clear',Delete:'remove'}[e.key]
   if(id) { e.preventDefault(); $(id).click() }
   if(e.key==='Home') seek(0)
   if(e.key==='End') seek(preview.length)

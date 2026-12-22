@@ -113,14 +113,20 @@ async function extractVideos(file,dir,pageCount) {
     })
     if(!order.length || order.length>500 || !(w>0 && h>0)) throw Error('Invalid slide layout.')
     const slides=[]
-    for(const slide of order) {
+    async function inspect(slide) {
       if(!/^ppt\/slides\/[^/]+\.xml$/i.test(slide)) throw Error('Invalid slide reference.')
       const source=await xml(slide)
       // Most slides contain no movie. Avoid parsing their text and drawings
       // unless hidden slides must be matched to the converted page count.
       const info=pageCount===order.length && !/<(?:\w+:)?(?:videoFile|media)\b/.test(source)
         ? {pictures:[],hidden:false}:slideInfo(source)
-      if(pageCount===order.length || !info.hidden) slides.push({...info,slide})
+      return {...info,slide}
+    }
+    // Read a bounded batch of slide XML at once. Promise.all preserves
+    // presentation order even when the ZIP entries finish out of order.
+    for(let i=0;i<order.length;i+=4) {
+      const batch=await Promise.all(order.slice(i,i+4).map(inspect))
+      for(const info of batch) if(pageCount===order.length || !info.hidden) slides.push(info)
     }
     if(slides.length!==pageCount) throw Error('Slide order differs from the converted PDF.')
     for(const [index,{pictures,slide}] of slides.entries()) {

@@ -61,7 +61,10 @@ window.addEventListener('record-clip',async({detail})=>{
           ? {name:'Beyond the Horizon',pdf:await (await fetch('/vendor/sample.pdf')).arrayBuffer()}
           : await studio.openDeck()
         if(!file) return
-        if(detail.take.notesKey && file.notesKey!==detail.take.notesKey) throw Error('Choose the source deck for '+detail.take.name+'.')
+        if(detail.take.notesKey && file.notesKey!==detail.take.notesKey) {
+          if(file.rangeId) await studio.releaseDeck(file.rangeId)
+          throw Error('Choose the source deck for '+detail.take.name+'.')
+        }
         await load(file,detail.take.notesKey==='example')
       } catch(error) {problem(error);return}
     }
@@ -144,17 +147,38 @@ async function go(n) {
   }
 }
 
-async function thumbnails(current) {
-  for (let n=1; n<=current.count; n++) {
-    if (current !== deck) return
-    const preview = $('thumbs').children[n-1].querySelector('canvas')
-    try {
-      const image = await current.thumbnail(n)
-      preview.getContext('2d').drawImage(image,0,0,320,180)
-      if(current===deck) media.thumbnail(n)
-    } catch { preview.title = 'Preview unavailable' }
-    await new Promise(resolve => setTimeout(resolve, 8))
+let thumbObserver
+function thumbnails(current) {
+  // Keep a small buffer around the visible strip. Jumping to the final
+  // slide shouldn't require rasterizing every preceding page.
+  const root=$('thumbs'),pending=new Set()
+  let running=false
+  async function paintVisible() {
+    if(running) return
+    running=true
+    while(current===deck && pending.size) {
+      const button=pending.values().next().value
+      pending.delete(button)
+      observer.unobserve(button)
+      const preview=button.querySelector('canvas'),n=Number(button.dataset.page)
+      try {
+        const image=await current.thumbnail(n,canvas.width)
+        if(current!==deck) break
+        preview.getContext('2d').drawImage(image,0,0,320,180)
+        media.thumbnail(n)
+      } catch {preview.title='Preview unavailable'}
+      await new Promise(requestAnimationFrame)
+    }
+    running=false
   }
+  const observer=thumbObserver=new IntersectionObserver(entries=>{
+    for(const entry of entries) {
+      if(entry.isIntersecting) pending.add(entry.target)
+      else pending.delete(entry.target)
+    }
+    paintVisible()
+  },{root,rootMargin:'180px 0px'})
+  for(const button of root.children) observer.observe(button)
 }
 
 async function load(file, sample = false, switchProject) {
@@ -167,6 +191,7 @@ async function load(file, sample = false, switchProject) {
   } catch (error) { await current?.close(); throw error }
   focusMode(false)
   pageRequest++
+  thumbObserver?.disconnect()
   deck?.close()
   deck = current
   document.body.classList.toggle('blank',!deck)
@@ -199,6 +224,7 @@ async function load(file, sample = false, switchProject) {
   for (let n=1; n<=deck.count; n++) {
     const button = document.createElement('button')
     button.className = 'thumb'
+    button.dataset.page=n
     button.setAttribute('aria-label', 'Slide ' + n)
     const number = document.createElement('span')
     number.textContent = n

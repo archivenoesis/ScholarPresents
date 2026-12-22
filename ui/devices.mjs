@@ -1,5 +1,6 @@
 import { $, label, notify } from './common.mjs'
-import { cameraBox,radius,shapes } from '/shared/model.mjs'
+import { cameraBox,cameraOutline,shapes } from '/shared/model.mjs'
+import { shapePicker } from './shape-picker.mjs'
 
 const camera = document.createElement('video')
 camera.muted = true
@@ -186,6 +187,8 @@ document.addEventListener('keydown', e => {
 
 let box
 for(const [key,name] of shapes) $('shape').add(new Option(name,key))
+if(shapes.some(([value])=>value===localStorage.cameraShape)) $('shape').value=localStorage.cameraShape
+shapePicker($('shape'))
 $('cameraQuality').value=localStorage.cameraQuality || '480'
 $('cameraQuality').onchange=()=>{
   localStorage.cameraQuality=$('cameraQuality').value
@@ -199,7 +202,10 @@ function position(rect) {
   }
 }
 position({ x: .765, y: .59, width: .205 })
-$('shape').onchange = () => position(box)
+$('shape').onchange = () => {
+  localStorage.cameraShape=shape()
+  position(box)
+}
 overlay.onpointerdown = event => {
   const { width, height } = $('canvas').getBoundingClientRect()
   const initial = box
@@ -284,8 +290,7 @@ export function composite(c) {
   c.save()
   c.translate(x + w/2, y + h/2)
   if ($('mirror').checked) c.scale(-1,1)
-  c.beginPath()
-  c.roundRect(-w/2, -h/2, w, h, radius(shape(),w,c.canvas.width))
+  cameraOutline(c,shape(),w,h,c.canvas.width)
   c.clip()
   c.drawImage(camera,-dw/2,-dh/2,dw,dh)
   c.lineWidth = 7*c.canvas.width/1280

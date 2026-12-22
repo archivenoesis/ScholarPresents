@@ -1,7 +1,34 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { newEdit, ripple, duration, key, visitMarkers, scene, trim, splitTrack, laneRows,
+import { newEdit, ripple, duration, key, visitMarkers, scene, trim, splitTrack, mergeTrack, laneRows,
   detachAudio, audioParts, overlayBox, fadeAt, silence } from '../shared/timeline.mjs'
+
+test('merge reverses a split from either side on each editable track',()=>{
+  for(const data of [{slide:3,version:'v',slot:'keep'},{file:'voice.webm',gain:.7},
+      {type:'image',file:'image.png',opacity:.8}]) {
+    for(const side of [0,1]) {
+      const original={id:'origin',start:1,length:6,offset:2,...data}
+      const list=[{...original}]
+      splitTrack(list,3)
+      assert.equal(mergeTrack(list,list[side].id,3).id,'origin')
+      assert.deepEqual(list,[original])
+    }
+  }
+})
+test('merge uses the nearest split and never fills a cut, loses edits or removes a distinct history',()=>{
+  const list=[{id:'one',slide:1,start:0,length:6,offset:0}]
+  splitTrack(list,2)
+  splitTrack(list,4)
+  mergeTrack(list,list[1].id,3.9)
+  assert.deepEqual(list.map(c=>c.length),[2,4])
+  const right=list[1]
+  assert.throws(()=>mergeTrack(list,'one',2,{[right.id]:{items:[]}}),/Merge needs/)
+  for(const change of [{start:2.5},{offset:3},{slide:2},{hideCamera:true},{cameraShape:'oval'}]) {
+    const parts=[list[0],{...right,...change}]
+    assert.throws(()=>mergeTrack(parts,'one',2),/Merge needs/)
+    assert.equal(parts.length,2)
+  }
+})
 
 const take={duration:10,cuts:[],markers:[{slide:1,time:0},{slide:2,time:4},{slide:1,time:6}],
   layers:{camera:[

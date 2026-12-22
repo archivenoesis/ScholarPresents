@@ -5,7 +5,7 @@ const path = require('node:path')
 const fs = require('node:fs/promises')
 const { createReadStream } = require('node:fs')
 const { Readable } = require('node:stream')
-const { readDeck, wordText } = require('./convert.cjs')
+const { readDeck, rememberConversion, wordText } = require('./convert.cjs')
 
 const updates=require('./updates.cjs')
 const root = path.resolve(__dirname, '..')
@@ -18,6 +18,15 @@ protocol.registerSchemesAsPrivileged([{
 let window, folder, active, sink
 const {projects,isProject}=require('./projects.cjs')
 let library,rootFolder,currentProject=null,pendingDeck
+// Keep one immutable source per open large PDF. Send PDF.js only the
+// ranges it requests, including when a user jumps to a distant slide.
+const pdfSources=new Map()
+function exposeDeck(deck) {
+  if(!deck.pdf || deck.pdf.length<4*1024*1024) return deck
+  const rangeId=randomUUID(),length=deck.pdf.length
+  pdfSources.set(rangeId,deck.pdf)
+  return {...deck,rangeId,length,pdf:new Uint8Array(deck.pdf.subarray(0,256*1024))}
+}
 let savingSlides=Promise.resolve(),slideWrites=0
 const updater=updates.controller({
   packaged:app.isPackaged,
@@ -203,14 +212,22 @@ const actions = {
     const deck=await readDeck(file)
     if(sample) deck.name='Beyond the Horizon'
     pendingDeck={file,deck}
-    return deck
+    return exposeDeck(deck)
   },
+  deckRange(id,begin,end) {
+    const pdf=pdfSources.get(id)
+    if(!pdf || !Number.isSafeInteger(begin) || !Number.isSafeInteger(end) ||
+      begin<0 || end<=begin || end>pdf.length) throw Error('Invalid slide range.')
+    return new Uint8Array(pdf.subarray(begin,end))
+  },
+  releaseDeck(id) {pdfSources.delete(id)},
   async saveDeck(id) {
     if(sink || !pendingDeck || (id && id!==currentProject)) throw Error('Choose a deck first.')
     const {file,deck}=pendingDeck
     pendingDeck=null
     const project=id?await library.open(id):await library.create(deck.name)
     await library.attach(project.notesKey,file,deck)
+    rememberConversion(deck,library.workspace(project.notesKey))
     deckKeys.add(project.notesKey)
     return {name:project.name,notesKey:project.notesKey}
   },
@@ -219,7 +236,7 @@ const actions = {
     if(sink) throw Error('Finish recording or exporting first.')
     const deck=await library.open(id)
     deckKeys.add(id)
-    return deck
+    return exposeDeck(deck)
   },
   async selectProject(id,pageCount) {
     if(sink) throw Error('Finish recording or exporting first.')
@@ -259,7 +276,7 @@ const actions = {
       const deck=await readDeck(filePaths[0])
       deck.notesKey=createHash('sha256').update(path.resolve(filePaths[0]).toLowerCase()).digest('hex')
       deckKeys.add(deck.notesKey)
-      return deck
+      return exposeDeck(deck)
     }
   },
   async recordings() {

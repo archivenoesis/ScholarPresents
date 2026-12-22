@@ -1,5 +1,5 @@
 import { slideFile } from '/shared/versions.mjs'
-import { radius } from '/shared/model.mjs'
+import { cameraOutline } from '/shared/model.mjs'
 import { overlayBox, sourceTime, fadeAt, mediaAt } from '/shared/timeline.mjs'
 
 // A render plan contains only visible media. Both the preview and export worker
@@ -99,8 +99,7 @@ export function compose(c,s,images) {
     if(s.next?.file && s.mix>0) c.globalAlpha=1-s.mix
     c.translate(box.x*w+width/2,box.y*h+height/2)
     if (box.mirror) c.scale(-1,1)
-    c.beginPath()
-    c.roundRect(-width/2,-height/2,width,height,radius(box.shape,width,w))
+    cameraOutline(c,box.shape,width,height,w)
     c.clip()
     draw(c,images.camera,-height*2/3,-height/2,height*4/3,height)
     c.strokeStyle='white';c.lineWidth=7*w/1280;c.stroke()

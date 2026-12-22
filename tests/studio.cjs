@@ -200,6 +200,37 @@ async function run() {
     await page.locator('#busy').waitFor({state:'hidden'})
     assert(fs.readFileSync(copy).equals(fs.readFileSync(path.join(videoDir,project.id+'.webm'))))
     console.log('Unedited export matches original bytes')
+    // Editing only the voice must keep every encoded video frame at the
+    // same timestamp. Also verify that muting really changes the sound.
+    await click('audioTab')
+    await click('mute')
+    const quiet=path.join(temp,'quiet.webm')
+    await app.evaluate((_,file)=>{global.testOutput=file},quiet)
+    await click('export')
+    await page.locator('#busy').waitFor({state:'hidden',timeout:45000})
+    const {Input,BufferSource,ALL_FORMATS,EncodedPacketSink}=await import('mediabunny')
+    async function readTrack(file,video) {
+      const input=new Input({source:new BufferSource(fs.readFileSync(file)),formats:ALL_FORMATS})
+      try {
+        const track=video?await input.getPrimaryVideoTrack():await input.getPrimaryAudioTrack()
+        const packets=[]
+        for await(const p of new EncodedPacketSink(track).packets()) {
+          packets.push([p.timestamp,Buffer.from(p.data)])
+        }
+        return packets
+      } finally {input.dispose()}
+    }
+    const frames=await readTrack(copy,true),reused=await readTrack(quiet,true)
+    assert(frames.length>1)
+    assert.equal(frames.length,reused.length)
+    for(const [i,[time,data]] of frames.entries()) {
+      assert.equal(reused[i][0],time)
+      assert(data.equals(reused[i][1]),'Unexpectedly re-encoded frame '+i)
+    }
+    const sound=await readTrack(copy,false),muted=await readTrack(quiet,false)
+    assert(muted.length && sound.some(([,data],i)=>muted[i] && !data.equals(muted[i][1])))
+    await click('undo')
+    console.log('Audio-only edit preserved all original video packets and timestamps')
     await click('studioTab')
     await page.waitForSelector('#mic[aria-pressed=true]')
     await page.waitForSelector('#cam[aria-pressed=true]')

@@ -1,8 +1,10 @@
 import {
   Input, UrlSource, ALL_FORMATS, Output, WebMOutputFormat, StreamTarget,
-  VideoSampleSink, AudioSampleSink, CanvasSource, AudioSample, AudioSampleSource
+  VideoSampleSink, AudioSampleSink, AudioSample, AudioSampleSource,
+  EncodedPacket, EncodedPacketSink, EncodedVideoPacketSource, EncodedAudioPacketSource
 } from '/vendor/media.mjs'
-import { assetUrl, duration, scene, endOf, audioParts, fadeAt } from '/shared/timeline.mjs'
+import { assetUrl, duration, scene, endOf, fadeAt } from '/shared/timeline.mjs'
+import { videoRanges, frameEnd, soundPlan } from '/shared/export-plan.mjs'
 import { compose, plan } from './compositor.mjs'
 
 const RATE=48000, FPS=24
@@ -37,13 +39,101 @@ class Frames {
   }
 }
 
-async function render(take,edit,output,canvas) {
+// Interleave original VP8 packets and newly rendered frames in one track.
+// Every handoff starts with a keyframe, so no prediction crosses an edit.
+// Keep a few frames in flight, draining fully only at a handoff.
+class Encoder {
+  constructor(canvas,output) {
+    this.canvas=canvas
+    this.output=output
+    this.packets=[]
+    this.queued=0
+    this.encoder=new VideoEncoder({
+      output:(chunk,meta)=>this.packets.push([EncodedPacket.fromEncodedChunk(chunk),meta]),
+      error:error=>{this.error=error;this.wake?.()}
+    })
+    this.encoder.ondequeue=()=>this.wake?.()
+    const {width,height}=canvas
+    this.encoder.configure({codec:'vp8',width,height,framerate:FPS,latencyMode:'realtime',
+      bitrate:({540:2300000,720:4500000,1080:9000000})[height]})
+  }
+  async add(t,end,keyFrame) {
+    while(this.encoder.encodeQueueSize>=5 && !this.error) {
+      await new Promise(resolve=>{this.wake=resolve})
+      this.wake=null
+    }
+    if(this.error) throw this.error
+    const timestamp=Math.round(t*1e6)
+    const frame=new VideoFrame(this.canvas,{timestamp,duration:Math.max(1,Math.round(end*1e6)-timestamp)})
+    try {this.encoder.encode(frame,{keyFrame})} finally {frame.close()}
+    this.queued++
+    if(this.packets.length) await this.writePackets()
+  }
+  async writePackets() {
+    const ready=this.packets
+    this.packets=[]
+    for(const [packet,meta] of ready) await this.output.add(packet,meta)
+  }
+  async flush() {
+    if(!this.queued) return
+    if(this.error) throw this.error
+    await this.encoder.flush()
+    await this.writePackets()
+    this.queued=0
+  }
+  close() {if(this.encoder.state!=='closed') this.encoder.close()}
+}
+
+// Find an independently decodable start. A cut between two keyframes
+// only needs rendering up to the next keyframe, usually under a second.
+class RecordedVideo {
+  async start(url,range,canvas) {
+    if(url!==this.url) {
+      this.close()
+      this.url=url
+      this.input=openInput(url)
+      const track=await this.input.getPrimaryVideoTrack()
+      if(!track || await track.getCodec()!=='vp8' || await track.getRotation()!==0 ||
+          await track.getDisplayHeight()!==canvas.height || await track.getDisplayWidth()!==canvas.width) return
+      const decoderConfig=await track.getDecoderConfig()
+      if(!decoderConfig) return
+      this.meta={decoderConfig}
+      this.sink=new EncodedPacketSink(track)
+    }
+    if(!this.sink) return
+    const {offset,from,to}=range
+    let first=await this.sink.getKeyPacket(offset+.0005)
+    if(!first) first=await this.sink.getFirstKeyPacket()
+    else if(first.timestamp<offset-.00051) first=await this.sink.getNextKeyPacket(first)
+    if(!first || first.timestamp>=offset+(to-from)-.0005) return
+    const time=first.timestamp-offset<.00051?from:from+first.timestamp-offset
+    return {first,time}
+  }
+  async copy(output,range,start,progress) {
+    const {from,to,offset}=range
+    let initial=true
+    for await(const packet of this.sink.packets(start.first)) {
+      const t=initial?start.time:from+packet.timestamp-offset
+      if(t>=to-.0005) break
+      if(initial && packet.type!=='key') throw Error('Cannot start this recording between keyframes.')
+      await output.add(packet.clone({timestamp:t,duration:Math.min(packet.duration,to-t)}),initial?this.meta:undefined)
+      initial=false
+      await progress(t)
+    }
+  }
+  close() {
+    this.input?.dispose()
+    this.sink=null
+  }
+}
+
+async function render(take,edit,output,canvas,progress) {
   const ctx=canvas.getContext('2d',{alpha:false})
   const images=new Map(), streams=new Map()
-  const total=duration(edit)
-  let previous=-1, progress=-1
-  for (let f=0;f/FPS<total;f++) {
-    const t=f/FPS, s=scene(edit,take,t), items=plan(s,!!take.layers)
+  const original=new RecordedVideo()
+  let encoder
+  async function draw(s) {
+    const items=plan(s,!!take.layers)
     const sources={}
     for (const [slot,stream] of streams) {
       const part=items.find(i=>i.slot===slot && !i.image)
@@ -59,7 +149,12 @@ async function render(take,edit,output,canvas) {
         if (!bitmap) {
           const response=await fetch(url)
           if (!response.ok) throw Error('A slide or overlay is missing. Restore the recording’s .assets folder.')
-          bitmap=await createImageBitmap(await response.blob())
+          const blob=await response.blob()
+          // Scale each full-slide background once rather than on every
+          // webcam frame. Overlays keep their native aspect and resolution.
+          bitmap=item.slot==='base' || item.slot==='next'
+            ? await createImageBitmap(blob,{resizeWidth:canvas.width,resizeHeight:canvas.height,resizeQuality:'high'})
+            : await createImageBitmap(blob)
         }
         images.delete(url); images.set(url,bitmap)
         sources[item.slot]=bitmap
@@ -73,13 +168,35 @@ async function render(take,edit,output,canvas) {
       const first=images.keys().next().value
       images.get(first).close(); images.delete(first)
     }
-    await output.add(t,Math.min(1/FPS,total-t),s.index===previous ? undefined : {keyFrame:true})
-    previous=s.index
-    const percent=Math.floor(t/total*100)
-    if (progress!==percent) {progress=percent;postMessage({progress:percent/100})}
   }
-  for (const stream of streams.values()) await stream.close()
-  for (const bitmap of images.values()) bitmap.close()
+  try {
+    for(const range of videoRanges(edit,take)) {
+      const start=range.copy && await original.start(mediaURL(take.id,range.file),range,canvas)
+      const stop=start?start.time:range.to
+      let key=true
+      for(let t=range.from;t<stop-.000001;) {
+        const s=scene(edit,take,t)
+        await draw(s)
+        encoder??=new Encoder(canvas,output)
+        let end=Math.min(stop,frameEnd(t,range,s,take,FPS,streams.get('camera')?.next?.timestamp))
+        if(Math.round(stop*1000)===Math.round(end*1000)) end=stop
+        await encoder.add(t,end,key)
+        key=Math.floor(end)>Math.floor(t)
+        t=end
+        await progress(t)
+      }
+      if(start) {
+        await encoder?.flush()
+        await original.copy(output,range,start,progress)
+      }
+    }
+    await encoder?.flush()
+  } finally {
+    original.close()
+    encoder?.close()
+    for(const stream of streams.values()) await stream.close()
+    for(const bitmap of images.values()) bitmap.close()
+  }
   output.close()
 }
 
@@ -95,7 +212,8 @@ class PCM {
     if (!sample) { this.data=null; return }
     try {
       const options={planeIndex:0,format:'f32'}
-      this.data=new Float32Array(sample.allocationSize(options)/4)
+      const size=sample.allocationSize(options)/4
+      if(!this.data || this.data.length!==size) this.data=new Float32Array(size)
       sample.copyTo(this.data,options)
       this.channels=sample.numberOfChannels
       this.rate=sample.sampleRate
@@ -130,8 +248,7 @@ class PCM {
   async close() { await this.iterator?.return(); this.input.dispose() }
 }
 
-async function mix(take,edit,output) {
-  const parts=audioParts(edit).sort((a,b)=>a.start-b.start)
+async function mix(take,edit,output,parts,progress) {
   const total=Math.round(duration(edit)*RATE)
   const active=new Set()
   let cursor=0
@@ -146,12 +263,26 @@ async function mix(take,edit,output) {
     for (let i=0;i<data.length;i++) data[i]=Math.max(-1,Math.min(1,data[i]))
     const sample=new AudioSample({format:'f32',sampleRate:RATE,numberOfChannels:2,data,timestamp:frame/RATE})
     try { await output.add(sample) } finally { sample.close() }
+    await progress((frame+length)/RATE)
   }
   for (const track of active) await track.close()
   output.close()
 }
 
 let acknowledge
+async function copyAudio(input,track,output,progress) {
+  try {
+    const sink=new EncodedPacketSink(track)
+    let meta={decoderConfig:await track.getDecoderConfig()}
+    for await(const packet of sink.packets()) {
+      await output.add(packet,meta)
+      meta=undefined
+      await progress(packet.timestamp+packet.duration)
+    }
+    output.close()
+  } finally {input.dispose()}
+}
+
 async function encode({take,edit,height=720}) {
   const target=new StreamTarget(new WritableStream({
     write:({position,data})=>new Promise(resolve=>{
@@ -162,12 +293,37 @@ async function encode({take,edit,height=720}) {
   }),{chunked:true,chunkSize:524288})
   const result=new Output({format:new WebMOutputFormat(),target})
   const canvas=new OffscreenCanvas(height*16/9,height)
-  const video=new CanvasSource(canvas,{codec:'vp8',bitrate:({540:2300000,720:4500000,1080:9000000})[height],keyFrameInterval:1,latencyMode:'realtime'})
-  const audio=new AudioSampleSource({codec:'opus',bitrate:128000})
-  result.addVideoTrack(video,{frameRate:FPS})
+  const video=new EncodedVideoPacketSource('vp8')
+  const sound=soundPlan(edit,take)
+  const source=sound.copy && openInput(mediaURL(take.id))
+  const track=source && await source.getPrimaryAudioTrack()
+  const keepAudio=track && await track.getCodec()==='opus'
+  if(source && !keepAudio) source.dispose()
+  const audio=keepAudio?new EncodedAudioPacketSource('opus'):new AudioSampleSource({codec:'opus',bitrate:128000})
+  // Preserve exact recording timestamps and variable-duration stills.
+  result.addVideoTrack(video)
   result.addAudioTrack(audio)
   await result.start()
-  await Promise.all([render(take,edit,video,canvas),mix(take,edit,audio)])
+  // A copied track can run far ahead of a rendered one. Limit the
+  // muxer's pending data to a few seconds, even for long presentations.
+  const total=duration(edit),times=[0,0],waiting=[null,null]
+  let last=0
+  const report=i=>time=>{
+    times[i]=time
+    const percent=Math.min(99,Math.floor(Math.min(...times)/total*100))
+    if(percent>last) {last=percent;postMessage({progress:percent/100})}
+    const other=1-i
+    if(waiting[other] && times[other]<=time+2) {
+      waiting[other]()
+      waiting[other]=null
+    }
+    if(time!==Infinity && time>times[other]+2) return new Promise(resolve=>{waiting[i]=resolve})
+  }
+  const picture=report(0),soundtrack=report(1)
+  await Promise.all([
+    render(take,edit,video,canvas,picture).then(()=>picture(Infinity)),
+    (keepAudio?copyAudio(source,track,audio,soundtrack):mix(take,edit,audio,sound.parts,soundtrack)).then(()=>soundtrack(Infinity))
+  ])
   await result.finalize()
   postMessage({done:true})
 }

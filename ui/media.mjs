@@ -217,7 +217,7 @@ export async function exportTake(take, edit, changed, signal, progress, height) 
         const layers=item.layers || take.versions[item.uid].layers
         if(!group.items.some(v=>v.uid===item.uid)) group.items.push({uid:item.uid,layers:{camera:layers.camera,playback:layers.playback}})
       }
-      worker.postMessage({take:{id:take.id,versions,layers:take.layers && {camera:take.layers.camera,playback:take.layers.playback}},edit,height})
+      worker.postMessage({take:{id:take.id,duration:take.duration,versions,layers:take.layers && {camera:take.layers.camera,playback:take.layers.playback}},edit,height})
     })
     return await studio.finish(duration(edit),visitMarkers(edit))
   } catch(error) {

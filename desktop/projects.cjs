@@ -90,8 +90,10 @@ function projects(root,trash) {
       if(data.format) throw Error('This project already has a deck.')
       const format='html' in deck?'html':'pdf'
       const ext=path.extname(file).toLowerCase()
-      if(['.ppt','.pptx'].includes(ext)) await fs.copyFile(file,path.join(dir,'source'+ext),fs.constants.COPYFILE_EXCL)
-      await fs.writeFile(path.join(dir,'deck.'+format),deck[format],{flag:'wx'})
+      await Promise.all([
+        ['.ppt','.pptx'].includes(ext) && fs.copyFile(file,path.join(dir,'source'+ext),fs.constants.COPYFILE_EXCL),
+        fs.writeFile(path.join(dir,'deck.'+format),deck[format],{flag:'wx'})
+      ])
       const temp=path.join(dir,randomUUID()+'.tmp')
       await fs.writeFile(temp,JSON.stringify({...data,source:deck.name,format}),{flag:'wx'})
       await fs.rename(temp,path.join(dir,'project.json'))

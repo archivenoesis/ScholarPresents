@@ -132,9 +132,11 @@ jobs:
               esac
               gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "Studio starts with the camera and microphone enabled and shows a private live microphone waveform. The editor draws narration peaks from the saved sound. Zoom up to 64× and scroll the timeline without changing duration.
+                --notes "Faster exports automatically reuse unchanged footage at the recording resolution. Cuts, transitions and overlays only render the sections that need new frames. Unchanged soundtracks retain the original audio.
 
-          Unused takes now expire after three hours. Use the bookmark beside Delete in Take history to keep a take. Active and saved takes stay protected. Older history gets three hours from the first time you open the recording in this version.
+          Pick from ten camera shapes in Studio and the editor, including oval, rounded square, arch, hexagon and diamond. Change the shape for one clip or the whole recording while keeping recorded camera movements.
+
+          Large PDFs load on demand. Repeat imports can reuse a verified PowerPoint conversion. Use Merge beside Split or press M to rejoin compatible video, audio or overlay pieces.
 
           $note
 

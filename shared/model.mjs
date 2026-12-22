@@ -1,12 +1,39 @@
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi))
 
 // Positions are fractions of the recording frame. Width is a fraction of frame width.
-export const shapes=[['circle','Circle'],['box','Rounded rectangle'],['square','Square'],['portrait','Portrait'],['rectangle','Rectangle']]
+export const shapes=[
+  ['circle','Circle'],['oval','Oval'],['square','Square'],['rounded','Rounded square'],['rectangle','Rectangle'],
+  ['box','Rounded rectangle'],['portrait','Portrait'],['arch','Arch'],['hexagon','Hexagon'],['diamond','Diamond']
+]
 export const shapeOf=pose=>pose.shape || (pose.circle?'circle':'box')
-export const radius=(shape,w,frame)=>shape==='circle' ? w/2 : ['box','portrait'].includes(shape) ? frame/80 : 0
+
+// The same centered outline is used for thumbnails, live capture,
+// preview and the export worker. All masks fit the editable 4:3 source.
+export function cameraOutline(ctx,shape,w,h,frame) {
+  const x=w/2,y=h/2
+  ctx.beginPath()
+  if(shape==='circle' || shape==='oval') {
+    ctx.ellipse(0,0,x,y,0,0,2*Math.PI)
+  } else if(shape==='diamond' || shape==='hexagon') {
+    const side=shape==='diamond'?0:x/2
+    ctx.moveTo(-x,0)
+    ctx.lineTo(-side,-y)
+    ctx.lineTo(side,-y)
+    ctx.lineTo(x,0)
+    ctx.lineTo(side,y)
+    ctx.lineTo(-side,y)
+    ctx.closePath()
+  } else {
+    const radius=shape==='arch'?[x,x,0,0]:shape==='rounded'?w*.23:
+      shape==='box' || shape==='portrait'?frame/80:0
+    ctx.roundRect(-x,-y,w,h,radius)
+  }
+}
 
 export function cameraBox({ x, y, width }, shape = true) {
-  const ratio=shape==='portrait'?64/27 : (shape===true || shape==='circle' || shape==='square')?16/9:4/3
+  const ratio=shape==='portrait' || shape==='arch'?64/27 :
+    shape===false || shape==='box' || shape==='rectangle' || shape==='oval'?4/3:
+    shape==='hexagon'?Math.sqrt(3)*8/9:16/9
   width = clamp(width, .095, Math.min(.52,1/ratio))
   const height = width * ratio
   return { x: clamp(x, 0, 1 - width), y: clamp(y, 0, 1 - height), width, height }

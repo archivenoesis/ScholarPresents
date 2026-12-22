@@ -55,6 +55,31 @@ export function splitTrack(list, t) {
   return true
 }
 
+// Join at the nearest compatible edge, so Split followed by Merge works
+// from either half, including when there are several cuts in one source.
+export function mergeTrack(list,id,time,versions) {
+  const clip=list.find(item=>item.id===id)
+  if(!clip) throw Error('Select one of the split clips first.')
+  const settings=({id,start,offset,length,...rest})=>JSON.stringify(rest)
+  const candidates=[]
+  for(const other of list) {
+    if(other===clip) continue
+    const [left,right]=other.start<clip.start?[other,clip]:[clip,other]
+    if(Math.abs(endOf(left)-right.start)>.00001 ||
+       Math.abs(left.offset+left.length-right.offset)>.00001) continue
+    if(settings(left)!==settings(right)) continue
+    // Deleting an independent slot would orphan its bookmarked history.
+    if(!right.slot && versions?.[right.id]) continue
+    candidates.push({left,right,distance:Math.abs(time-right.start)})
+  }
+  candidates.sort((a,b)=>a.distance-b.distance)
+  if(!candidates.length) throw Error('Merge needs touching pieces of the same source with matching settings and no missing footage.')
+  const {left,right}=candidates[0]
+  left.length=endOf(right)-left.start
+  list.splice(list.indexOf(right),1)
+  return left
+}
+
 function splitAll(list,t) {
   return list.flatMap(c => {
     const parts = [c]
@@ -102,7 +127,8 @@ export function cameraAt(take, edit, clip, time) {
   const original = events[indexAt(events,sourceTime(clip,time)+.00001,'time')]
   if (!original.visible) return null
   const pose = clip.camera ?? edit.camera ?? original
-  return { ...cameraBox(pose,shapeOf(pose)),shape:shapeOf(pose),circle:shapeOf(pose)==='circle',mirror:pose.mirror }
+  const shape=clip.cameraShape ?? edit.cameraShape ?? shapeOf(pose)
+  return { ...cameraBox(pose,shape),shape,circle:shape==='circle',mirror:pose.mirror }
 }
 
 export function fadeAt(clip,t) {

@@ -1,5 +1,8 @@
 import * as pdfjs from '/vendor/pdf/pdf.mjs'
 pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdf/pdf.worker.mjs'
+// Start the parser while Home is visible. Each deck still owns its
+// document, page cache and destruction, but avoids a worker cold start.
+const pdfWorker=new pdfjs.PDFWorker()
 
 function blank(width) {
   const canvas = document.createElement('canvas')
@@ -8,9 +11,30 @@ function blank(width) {
   return canvas
 }
 
-async function pdfDeck(bytes) {
+async function pdfDeck(file) {
+  const {pdf,rangeId,length}=file
+  const range=rangeId?new pdfjs.PDFDataRangeTransport(length,pdf):null
+  let closed=false
+  if(range) {
+    range.requestDataRange=async(begin,end)=>{
+      try {
+        const bytes=await studio.deckRange(rangeId,begin,end)
+        if(!closed) range.onDataRange(begin,bytes)
+      } catch {
+        if(!closed) task.destroy()
+      }
+    }
+    range.abort=()=>{
+      if(closed) return
+      closed=true
+      studio.releaseDeck(rangeId)
+    }
+  }
   const task = pdfjs.getDocument({
-    data: new Uint8Array(bytes), cMapUrl: '/vendor/pdf/cmaps/', cMapPacked: true,
+    worker:pdfWorker,
+    ...(range?{range,rangeChunkSize:256*1024,disableAutoFetch:true,disableStream:true}:
+      {data:pdf instanceof Uint8Array?pdf:new Uint8Array(pdf)}),
+    cMapUrl: '/vendor/pdf/cmaps/', cMapPacked: true,
     standardFontDataUrl: '/vendor/pdf/standard_fonts/', wasmUrl: '/vendor/pdf/wasm/',
     iccUrl: '/vendor/pdf/iccs/', useWasm: true, isEvalSupported: false
   })
@@ -19,6 +43,7 @@ async function pdfDeck(bytes) {
     doc = await task.promise
     if (doc.numPages > 500) throw Error('Split this deck into files of 500 slides or fewer.')
   } catch (error) {
+    range?.abort()
     await task.destroy()
     if (error.name === 'PasswordException') throw Error('Save a copy without a password to open this PDF.')
     if (error.message.startsWith('Split')) throw error
@@ -26,7 +51,7 @@ async function pdfDeck(bytes) {
   }
   return {
     count: doc.numPages,
-    close: () => task.destroy(),
+    close: () => {range?.abort();return task.destroy()},
     async render(n, width) {
       const page = await doc.getPage(n)
       const canvas = blank(width)
@@ -66,7 +91,7 @@ function htmlDeck(html) {
 }
 
 export async function openDeck(file) {
-  const source = 'html' in file ? htmlDeck(file.html) : await pdfDeck(file.pdf)
+  const source = 'html' in file ? htmlDeck(file.html) : await pdfDeck(file)
   const cache = new Map()
   return {
     ...source, name: file.name,
@@ -78,8 +103,8 @@ export async function openDeck(file) {
       }
       return cache.get(key)
     },
-    async thumbnail(n) {
-      return cache.get(n+":1280") ?? source.render(n, 320)
+    async thumbnail(n,width) {
+      return cache.get(n+":"+width) ?? source.render(n, 320)
     }
   }
 }

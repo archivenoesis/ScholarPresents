@@ -45,7 +45,7 @@ export function useVersion(edit,clip,item,append=false) {
   const slot=append?id:slotOf(clip)
   const original=item.uid==='original'
   const replacement={...clip,id,slot,start:from,version:original?null:item.uid,offset:item.offset||0,length:item.duration}
-  if(!original) {delete replacement.camera;delete replacement.hideCamera}
+  if(!original) {delete replacement.camera;delete replacement.cameraShape;delete replacement.hideCamera}
   if(item.session) replacement.session=true
   else delete replacement.session
   const media=original || item.session?item.media:item.layers?.media?.[clip.slide]

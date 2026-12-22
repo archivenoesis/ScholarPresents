@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('studio', {
   saveSlides: call('saveSlides'),
   newProject: call('newProject'),
   importProject: call('importProject'),
+  deckRange: call('deckRange'),
+  releaseDeck: call('releaseDeck'),
   saveDeck: call('saveDeck'),
   cancelDeck: call('cancelDeck'),
   openProject: call('openProject'),
