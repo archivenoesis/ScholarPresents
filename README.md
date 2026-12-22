@@ -5,8 +5,8 @@
 | Platform | Installer |
 | --- | --- |
 | Windows x64 | [EXE](https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe) · Unsigned. You may see a publisher warning. |
-| macOS, Apple silicon and Intel | [Universal DMG](https://github.com/archivenoesis/ScholarPresents/releases/tag/macos-v0.4.4) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
-| Ubuntu and Debian x64 | [DEB](https://github.com/archivenoesis/ScholarPresents/releases/tag/linux-v0.4.4) · Open the package with your system installer. |
+| macOS, Apple silicon and Intel | [Universal DMG](https://github.com/archivenoesis/ScholarPresents/releases/tag/macos-v0.4.5) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
+| Ubuntu and Debian x64 | [DEB](https://github.com/archivenoesis/ScholarPresents/releases/tag/linux-v0.4.5) · Open the package with your system installer. |
 
 Each release includes an optional SHA256SUMS.txt file. Compare its SHA-256 checksum to the one calculated from your installer to check that the downloaded bytes match the release.
 
@@ -131,7 +131,7 @@ The Electron renderer runs sandboxed with context isolation. The preload exposes
 
 ## Check for updates
 
-**Upgrading from 0.4.2 or earlier?** Install 0.4.4 once to get the new updater. Keep your existing projects in place.
+**Upgrading from 0.4.2 or earlier?** Install 0.4.5 once to get the new updater. Keep your existing projects in place.
 
 Installed builds check GitHub for stable releases shortly after startup. You can also choose **Check for updates** on Home or use the circular arrows in Studio. This check sends no decks, notes or recordings.
 
