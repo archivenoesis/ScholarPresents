@@ -17,6 +17,8 @@ protocol.registerSchemesAsPrivileged([{
 }])
 
 let window, folder, active, sink
+const {projects,isProject}=require('./projects.cjs')
+let library,rootFolder,currentProject=null
 const {validId,recycleRecording}=require('./recordings.cjs')
 let recycling=false
 const videoPath = id => path.join(folder, id + '.webm')
@@ -30,6 +32,7 @@ const assetTypes = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:
 const deckKeys=new Set(['example'])
 function mediaFolder(deck) {
   if(!deckKeys.has(deck)) throw Error('Open the deck to add media.')
+  if(isProject(deck)) return path.join(library.workspace(deck),'slide-media')
   return path.join(app.getPath('userData'),'slide-media',deck)
 }
 function mediaFile(deck,name) {
@@ -165,12 +168,40 @@ const actions = {
     await fs.copyFile(path.join(root,'vendor',name),filePath)
     return true
   },
-  async openDeck() {
+  async projects() {return library.list()},
+  async openProject(id) {
+    if(sink) throw Error('Finish recording or exporting first.')
+    const deck=await library.open(id)
+    deckKeys.add(id)
+    return deck
+  },
+  async selectProject(id) {
+    if(sink) throw Error('Finish recording or exporting first.')
+    if(id!==null && !deckKeys.has(id)) throw Error('Open this project first.')
+    folder=id===null?rootFolder:library.workspace(id)
+    currentProject=id
+    active=null
+  },
+  async deleteProject(id) {
+    if(sink || recycling || id===currentProject) throw Error('Close the project first.')
+    recycling=true
+    try {
+      await library.remove(id)
+      deckKeys.delete(id)
+    } finally { recycling=false }
+  },
+  async openDeck(projectName) {
     const { filePaths } = await dialog.showOpenDialog(window, {
       title: 'Open presentation', properties: ['openFile'],
       filters: [{ name: 'Presentations', extensions: ['pdf','ppt','pptx','html'] }]
     })
     if (filePaths[0]) {
+      if(typeof projectName==='string') {
+        if(sink) throw Error('Finish recording or exporting first.')
+        const deck=await library.create(filePaths[0],projectName)
+        deckKeys.add(deck.notesKey)
+        return deck
+      }
       const deck=await readDeck(filePaths[0])
       deck.notesKey=createHash('sha256').update(path.resolve(filePaths[0]).toLowerCase()).digest('hex')
       deckKeys.add(deck.notesKey)
@@ -203,6 +234,7 @@ const actions = {
     return active
   },
   async begin(name,notesKey,parent,append=false) {
+    if(currentProject && notesKey!==currentProject) throw Error('Open the project deck first.')
     const created = new Date().toISOString()
     if(parent) {
       if(!active || parent!==active.id) throw Error('Reopen the project to record another clip.')
@@ -312,7 +344,7 @@ const actions = {
     })
     if (!filePath) return false
     if (path.extname(filePath).toLowerCase() !== '.webm') throw Error('Choose a .webm filename.')
-    if (/^take-/i.test(path.relative(folder,filePath))) {
+    if (/^(?:take-|project-)/i.test(path.relative(rootFolder,filePath))) {
       throw Error('Use a different name to protect the original recording.')
     }
     await openSink(filePath)
@@ -324,6 +356,8 @@ const actions = {
 app.whenReady().then(async () => {
   folder = path.join(app.getPath('videos'), 'ScholarPresents')
   await fs.mkdir(folder, { recursive: true })
+  rootFolder=folder
+  library=projects(rootFolder,file=>shell.trashItem(file))
   protocol.handle('studio', serve)
   const ses = session.defaultSession
   ses.setPermissionCheckHandler((wc, type, requesting) =>

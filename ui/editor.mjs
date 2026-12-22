@@ -30,7 +30,7 @@ function mode(editing) {
   $('editor').hidden=!editing
   $('studioTab').classList.toggle('chosen',!editing)
   $('editorTab').classList.toggle('chosen',editing)
-  $('open').hidden=editing
+  $('open').hidden=editing || !!document.body.dataset.project
   $('export').hidden=$('exportQuality').hidden=!editing
   if(editing) {
     shutDown()
@@ -96,6 +96,30 @@ function undo(redo=false) {
 }
 $('undo').onclick=()=>undo()
 $('redo').onclick=()=>undo(true)
+
+export async function prepareSwitch() {
+  preview?.pause()
+  await saveQueue
+  if(take && $('saveState').textContent==='Save failed') throw Error('Resolve the recording save error before switching projects.')
+}
+
+export function clearEditor() {
+  preview?.close()
+  preview=take=edit=history=selectedId=null
+  lastIndex=-1
+  first=last=drag=before=null
+  playing=false
+  label('play','Play')
+  const player=$('player')
+  delete player.dataset.take
+  player.dataset.ready='false'
+  previewButtons.clear()
+  player.getContext('2d').clearRect(0,0,player.width,player.height)
+  for(const id of ['properties','markers','editorVideoControls',...tracks.map(t=>t+'Lane')]) $(id).replaceChildren()
+  $('takeName').textContent=''
+  $('editorTab').disabled=true
+  $('editorTab').title='Record a take or open a recording to edit'
+}
 
 export function showEditor(project) {
   preview?.close()
@@ -890,20 +914,7 @@ function askToDelete(item,row) {
       if(currentTake) preview.close()
       await studio.deleteRecording(item.id)
       if(currentTake) {
-        preview=take=edit=history=selectedId=null
-        lastIndex=-1
-        first=last=drag=before=null
-        playing=false
-        label('play','Play')
-        const player=$('player')
-        delete player.dataset.take
-        player.dataset.ready='false'
-        previewButtons.clear()
-        player.getContext('2d').clearRect(0,0,player.width,player.height)
-        for(const id of ['properties','markers','editorVideoControls',...tracks.map(t=>t+'Lane')]) $(id).replaceChildren()
-        $('takeName').textContent=''
-        $('editorTab').disabled=true
-        $('editorTab').title='Record a take or open a recording to edit'
+        clearEditor()
         if(editing) showStudio()
       }
       row.remove()

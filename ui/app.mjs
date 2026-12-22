@@ -9,6 +9,7 @@ import { scriptDeck } from './scripts.mjs'
 import { notesFor } from './notes.mjs'
 
 import './updates.mjs'
+import { setupHome } from './projects.mjs'
 
 lucide.createIcons()
 const canvas = $('canvas')
@@ -44,6 +45,7 @@ function exitRetake(result) {
   $('takeBar').hidden=true
   $('deckName').textContent=deck.name
   $('studioTab').disabled=false
+  $('home').disabled=false
   $('editorTab').disabled=false
   $('editorTab').click()
   finish(result)
@@ -72,6 +74,7 @@ window.addEventListener('record-clip',async({detail})=>{
   showStudio()
   document.body.classList.add(detail.append?'appending':'retaking')
   $('studioTab').disabled=$('editorTab').disabled=true
+  $('home').disabled=true
   $('takeBar').hidden=false
   $('deckName').textContent=detail.take.name
   $('takeMode').textContent=detail.append?'Record more':'Rerecord slide '+detail.clip.slide
@@ -149,12 +152,13 @@ async function thumbnails(current) {
   }
 }
 
-async function load(file, sample = false) {
+async function load(file, sample = false, switchProject) {
   if (!file) return
   const current = await openDeck(file)
   let first
   try { first = await current.slide(1,canvas.width) }
   catch (error) { await current.close(); throw error }
+  if(switchProject) await switchProject()
   pageRequest++
   deck?.close()
   deck = current
@@ -188,6 +192,7 @@ async function load(file, sample = false) {
 }
 
 $('open').onclick = () => during('Opening presentation…', async () => load(await studio.openDeck()))
+setupHome(load,()=>media.hide())
 $('prev').onclick = () => go(requested - 1)
 $('next').onclick = () => go(requested + 1)
 function focusMode(on) {
@@ -199,6 +204,7 @@ $('focus').onclick = () => focusMode(!document.body.classList.contains('focus'))
 function controls() {
   const live = !!recording, paused = recording?.paused
   $('open').disabled = $('library').disabled = live
+  $('home').disabled=live || !!retake
 
   $('editorTab').disabled = live || !!retake || !$('player').dataset.take
   $('checkUpdates').disabled=$('addSlideMedia').disabled=quality.disabled=$('cameraQuality').disabled=$('scriptButton').disabled=$('cancelRetake').disabled=live

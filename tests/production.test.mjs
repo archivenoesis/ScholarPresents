@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {assignScript} from '../shared/scripts.mjs'
 import {newEdit,scene,audioParts,duration,splitTrack} from '../shared/timeline.mjs'
-import {slotOf,originalOf,layerData,useVersion,references} from '../shared/versions.mjs'
+import {slotOf,originalOf,layerData,useVersion,references,appendSession,slideFile} from '../shared/versions.mjs'
 
 const sample=()=>({duration:10,cuts:[],markers:[{time:0,slide:1},{time:3,slide:2},{time:7,slide:3}],layers:{camera:[]}})
 test('slide script text is assigned by heading and unmatched sections are skipped',()=>{
@@ -41,6 +41,28 @@ test('a split take stays protected while any part still needs the source',()=>{
   edit.video.splice(3,1)
   edit.audio=[]
   assert(references(edit,slotOf(c),'second'))
+})
+test('rerecording one appended visit leaves other visits and shared audio offsets intact',()=>{
+  const take=sample(), edit=newEdit(take), session={...sample(),uid:'session'}
+  session.markers[2].slide=1
+  session.layers.media={1:[{file:'video.webm'}]}
+  appendSession(take,edit,session)
+  const [first,middle,last]=edit.video.slice(-3)
+  assert.deepEqual([first,middle,last].map(slideFile),['session-1.png','session-2.png','session-1.png'])
+  assert.equal(last.mediaStart,7)
+  assert.notEqual(first.slot,last.slot)
+  const group=take.versions[last.slot]
+  const replacement={uid:'retake',duration:1,layers:{camera:[]}}
+  group.items.push(replacement)
+  const changed=useVersion(edit,last,replacement)
+  assert.equal(slideFile(changed),'retake.png')
+  assert(!references(edit,last.slot,session.uid))
+  assert(references(edit,first.slot,session.uid))
+  const restored=useVersion(edit,changed,group.items[0])
+  assert.equal(slideFile(restored),'session-1.png')
+  assert.equal(layerData(take,restored),session.layers)
+  assert.equal(restored.mediaStart,7)
+  assert.deepEqual(edit.audio.slice(-3).map(c=>[c.start,c.offset,c.length]),[[10,0,3],[13,3,4],[17,7,3]])
 })
 test('the join between two imported clips has its own transition',()=>{
   const take=sample(),edit=newEdit(take)

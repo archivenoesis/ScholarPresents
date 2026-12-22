@@ -24,12 +24,12 @@ jobs:
       matrix:
         include:
           - platform: macos
-            runner: macos-latest
+            runner: macos-26-intel
             asset: ScholarPresents-macOS-universal.dmg
           - platform: linux
             runner: ubuntu-latest
             asset: ScholarPresents-Linux-x64.deb
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ (inputs.platform == 'all' || inputs.platform == matrix.platform) && matrix.runner || 'ubuntu-latest' }}
     timeout-minutes: 25
     env:
       ASSET: ${{ matrix.asset }}
@@ -116,7 +116,7 @@ jobs:
               esac
               gh release create "$tag" ./* --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "Record more appends a full presentation with slide navigation. Rerecord slide replaces just the selected visit and keeps its history. Your private script now moves between the sidebar and the floating panel without showing duplicate notes. Update checks select the installer for your platform.
+                --notes "Home groups a presentation and its recordings in a project. Record more appends a full presentation with slide navigation. Rerecord slide replaces just the selected visit and keeps its history. Your private script now moves between the sidebar and the floating panel without showing duplicate notes. Update checks select the installer for your platform.
 
           $note
 

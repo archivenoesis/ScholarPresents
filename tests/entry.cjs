@@ -11,7 +11,7 @@ dialog.showSaveDialog = async () => ({ filePath: global.testOutput })
 require('electron').shell.trashItem=async file=>{
   const path=require('node:path'),fs=require('node:fs/promises')
   const root=path.resolve(process.env.STUDIO_TEST_DIR)
-  if(path.dirname(file)!==path.join(root,'ScholarPresents') || !path.basename(file).startsWith('take-')) throw Error('Invalid test path')
+  if(path.dirname(file)!==path.join(root,'ScholarPresents') || !/^(take|project)-/.test(path.basename(file))) throw Error('Invalid test path')
   if(global.failTrash) throw Error('Simulated recycle failure')
   const bin=path.join(root,'recycled')
   await fs.mkdir(bin,{recursive:true})

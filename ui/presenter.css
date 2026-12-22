@@ -1,3 +1,24 @@
+#projects{width:min(740px,94vw);max-height:88vh;padding:28px}
+#projects[aria-busy]{cursor:progress}
+#projects[aria-busy] :is(button,input){pointer-events:none}
+#projects h2,#removeProject h2{margin:0;font-size:23px;letter-spacing:-.8px}
+#projects p,#projectList{color:var(--muted)}
+#createProject,#projectList>div{display:flex;gap:10px;align-items:center}
+#createProject{padding:16px;border-radius:12px;background:#f4f1ff;margin:20px 0}
+#projectName{font:inherit;flex:1;min-width:0;height:40px;border:1px solid #d7cfee;padding:0 12px;border-radius:8px}
+#projectList{max-height:45vh;overflow:auto}
+#projectList>div{border-bottom:1px solid var(--edge);padding:7px 0}
+#projectList .openProject{flex:1;min-width:0;align-items:start;flex-direction:column;gap:6px;height:64px}
+#projectList :is(strong,small){max-width:100%;text-overflow:ellipsis;overflow:hidden}
+#projectList small{color:var(--muted)}
+#loose{margin-top:16px;color:var(--purple)}
+#projectStatus:empty{display:none}
+#removeProject{width:450px;overflow-wrap:anywhere}
+#removeSummary{font-weight:650}
+#confirmProject{background:#b62743;color:white}
+.deleteProject{color:#ac2a48}
+@media(max-width:1450px){header nav{position:static;transform:none}header nav button{padding:0 10px}#checkUpdates span{display:none}}
+@media(max-width:1150px){header .brand{font-size:0;gap:0}header nav button{padding:0 7px}}
 #scriptRail{display:flex;flex-direction:column;min-height:0;flex:none;border-bottom:1px solid var(--edge);background:white}
 #scriptRail.expanded{height:48%;min-height:220px}
 #scriptRail>.info{min-height:53px;flex:none;padding:0 10px}
