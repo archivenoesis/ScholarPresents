@@ -107,6 +107,7 @@ h2{margin:0;font-size:19px}
 @media(max-width:1100px){#editNotes button span{display:none}}
 #checkUpdates{font-size:12px;font-weight:550;height:32px;gap:6px;padding:0 9px;color:var(--muted)}
 #checkUpdates:hover{background:var(--tint);color:var(--purple)}
+#updateProgress{width:100%;accent-color:var(--purple);height:10px;margin-bottom:18px}
 #checkUpdates svg,#updates svg{width:15px;height:15px}
 #updates{width:min(445px,92vw)}
 .updateVersions{display:flex;gap:20px;background:#f6f5fd;border-radius:12px;padding:16px;margin:17px 0 22px}

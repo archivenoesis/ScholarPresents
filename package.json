@@ -1,6 +1,6 @@
 {
   "name": "scholarpresents",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Record narrated slides and edit presentation videos locally.",
   "homepage": "https://archivenoesis.github.io/ScholarPresents/",
   "main": "desktop/main.cjs",
@@ -17,6 +17,11 @@
   "build": {
     "appId": "app.scholarpresents.studio",
     "productName": "ScholarPresents",
+    "publish": {
+      "provider": "github",
+      "owner": "archivenoesis",
+      "repo": "ScholarPresents"
+    },
     "files": [
       "desktop/**",
       "ui/**",
@@ -46,6 +51,7 @@
       "signExecutable": false
     },
     "nsis": {
+      "deleteAppDataOnUninstall": false,
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     }
@@ -62,5 +68,8 @@
     "mediabunny": "1.66.8",
     "pdfjs-dist": "^6.5.438",
     "playwright-core": "^1.66.1"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
   }
 }

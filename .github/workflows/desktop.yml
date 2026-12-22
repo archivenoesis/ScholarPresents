@@ -73,6 +73,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y "./dist/$ASSET" xvfb
           xvfb-run -a node tests/packaged.cjs /opt/ScholarPresents/scholarpresents
+          node tools/update-feed.cjs
+          xvfb-run -a node tests/update-package.cjs
       - if: steps.select.outputs.selected == 'true'
         run: |
           cd dist
@@ -83,6 +85,7 @@ jobs:
           name: ${{ matrix.platform }}
           path: |
             dist/${{ matrix.asset }}
+            dist/latest-linux.yml
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -127,7 +130,7 @@ jobs:
               esac
               gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "Home now lists recent projects with search, pins and folder shortcuts. New projects start empty. Each deck has one folder with its private script, slide placements, media, recordings and edit history. Keep that folder private and share exported videos separately.
+                --notes "This release adds in-app updates for Windows and Debian-based Linux. Upgrade once from 0.4.2 or earlier using the installer. For future updates, choose Download update and Restart to update inside ScholarPresents. The Mac build still requires manual replacement.
 
           $note
 

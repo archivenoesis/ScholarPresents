@@ -269,10 +269,12 @@
   </div>
   <div class="row"><span id="updateLoading" class="spinner"></span><strong id="updateStatus" role="status"></strong></div>
   <p id="updateDetail"></p>
+  <progress id="updateProgress" aria-label="Download progress" max="100" hidden></progress>
   <div class="info">
     <button id="releaseNotes" class="outline"><i data-lucide="external-link"></i>Release notes</button>
     <button id="updateAgain" class="primary" hidden>Check again</button>
-    <button id="downloadUpdate" class="primary" hidden><i data-lucide="download"></i>Download installer</button>
+    <button id="downloadUpdate" class="primary" hidden>Download update</button>
+    <button id="restartUpdate" class="primary" hidden><i data-lucide="refresh-cw"></i>Restart to update</button>
   </div>
 </dialog>
 <dialog id="scripts">

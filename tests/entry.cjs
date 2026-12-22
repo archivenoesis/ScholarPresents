@@ -21,4 +21,6 @@ require('electron').shell.trashItem=async file=>{
   await fs.rename(file,path.join(bin,path.basename(file)))
 }
 global.testUpdates=require('../desktop/updates.cjs')
+const makeController=global.testUpdates.controller
+global.testUpdates.controller=options=>makeController({...options,packaged:true})
 require('../desktop/main.cjs')

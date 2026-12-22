@@ -35,11 +35,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Installed smoke test failed." }
           $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           Copy-Item -LiteralPath $installer.FullName -Destination 'dist/ScholarPresents-Setup-x64.exe'
+          Copy-Item -LiteralPath ($installer.FullName + '.blockmap') -Destination 'dist/ScholarPresents-Setup-x64.exe.blockmap'
           "$hash  ScholarPresents-Setup-x64.exe" | Set-Content 'dist/SHA256SUMS.txt' -Encoding ascii
+      - run: node tools/update-feed.cjs
+      - run: node tests/update-package.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: ScholarPresents-Windows-x64
           path: |
             dist/ScholarPresents-Setup-x64.exe
+            dist/ScholarPresents-Setup-x64.exe.blockmap
+            dist/latest.yml
             dist/SHA256SUMS.txt
           if-no-files-found: error

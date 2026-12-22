@@ -8,7 +8,6 @@ const { Readable } = require('node:stream')
 const { readDeck, wordText } = require('./convert.cjs')
 
 const updates=require('./updates.cjs')
-let checkedRelease, checking
 const root = path.resolve(__dirname, '..')
 const origin = 'studio://local'
 const page = origin + '/ui/index.html'
@@ -20,6 +19,13 @@ let window, folder, active, sink
 const {projects,isProject}=require('./projects.cjs')
 let library,rootFolder,currentProject=null,pendingDeck
 let savingSlides=Promise.resolve(),slideWrites=0
+const updater=updates.controller({
+  packaged:app.isPackaged,
+  blocked:()=>!!sink || recycling || slideWrites>0,
+  notify:state=>{
+    if(window && !window.isDestroyed()) window.webContents.send('update-status',state)
+  }
+})
 const {validId,recycleRecording}=require('./recordings.cjs')
 let recycling=false
 const videoPath = id => path.join(folder, id + '.webm')
@@ -135,19 +141,15 @@ async function abort() {
 
 const actions = {
   appVersion() {return updates.current},
-  async checkUpdates() {
-    if(sink) throw Error('Finish the current recording or export first.')
-    if(!checking) {
-      checkedRelease=null
-      checking=updates.checkUpdates().then(info=>checkedRelease=info).catch(error=>({
-        error:error.message.startsWith('GitHub ') || error.message==='No public release was found.'?
-          error.message:'Check your internet connection and try again.'
-      })).finally(()=>{checking=null})
-    }
-    return checking
+  checkUpdates:()=>updater.check(),
+  downloadUpdate:()=>updater.download(),
+  async installUpdate() {
+    await savingSlides
+    session.defaultSession.flushStorageData()
+    updater.install()
   },
   async openUpdate(action) {
-    await shell.openExternal(updates.updateLink(checkedRelease,action))
+    await shell.openExternal(updater.link(action))
   },
   async openScript() {
     const extensions=['pdf','doc','docx','txt','md','markdown']
@@ -435,5 +437,6 @@ app.whenReady().then(async () => {
   })
   window.webContents.on('render-process-gone', () => { sink = null; app.quit() })
   await window.loadURL(page)
+  if(app.isPackaged) setTimeout(()=>updater.check(true),8000).unref()
 })
 app.on('window-all-closed', () => app.quit())

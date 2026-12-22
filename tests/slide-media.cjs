@@ -60,20 +60,38 @@ async function run() {
     lib=path.join(temp,'ScholarPresents','Projects','Beyond the Horizon')
     await app.evaluate(({shell})=>{
       global.testUpdates.checkUpdates=async()=>global.testUpdates.releaseInfo({
-        tag_name:'v9.0.1',assets:[{name:'ScholarPresents-Setup-x64.exe',size:123,state:'uploaded'}]
+        tag_name:'v9.0.1',assets:[{name:global.testUpdates.installer,size:123,state:'uploaded'},
+          {name:global.testUpdates.feed,size:200,state:'uploaded'}]
+      })
+      global.testUpdates.createUpdater=()=>({
+        on(){},setFeedURL(){},
+        async checkForUpdates(){return {isUpdateAvailable:true,updateInfo:{version:'9.0.1',
+          files:[{url:global.testUpdates.installer,size:123,sha512:Buffer.alloc(64).toString('base64')}]}}},
+        async downloadUpdate(){global.downloadCount=(global.downloadCount||0)+1},
+        quitAndInstall(silent,restart){global.installed=[silent,restart]}
       })
       shell.openExternal=async url=>{global.requestedUpdate=url}
     })
     await click('checkUpdates')
-    await click('downloadUpdate')
-    assert.equal(await app.evaluate(()=>global.requestedUpdate),'https://github.com/archivenoesis/ScholarPresents/releases/download/v9.0.1/ScholarPresents-Setup-x64.exe')
+    await page.waitForSelector('#downloadUpdate')
+    const check=await app.evaluateHandle(()=>global.testUpdates.checkUpdates)
     await click('closeUpdates')
     await app.evaluate(()=>{global.testUpdates.checkUpdates=async()=>{throw Error('offline')}})
     await click('checkUpdates')
     await page.waitForSelector('#updateAgain:enabled')
     assert(await loc('downloadUpdate').isHidden())
     await click('closeUpdates')
-    console.log('Simulated newer release and offline states passed without launching a browser.')
+    await app.evaluate((_,fn)=>{global.testUpdates.checkUpdates=fn},check)
+    await click('checkUpdates')
+    await click('downloadUpdate')
+    await page.waitForSelector('#restartUpdate')
+    await click('closeUpdates')
+    await click('checkUpdates')
+    await page.waitForSelector('#restartUpdate')
+    assert.equal(await app.evaluate(()=>global.downloadCount),1)
+    assert.equal(await app.evaluate(()=>global.requestedUpdate),undefined)
+    await click('closeUpdates')
+    console.log('Staged update reopened without duplicate download or opening the browser.')
     // Make an input clip with motion and sound using the fake camera and mic.
     await go('next',2)
     await click('cam')

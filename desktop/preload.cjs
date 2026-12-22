@@ -3,6 +3,9 @@ const call = name => (...args) => ipcRenderer.invoke(name, ...args)
 contextBridge.exposeInMainWorld('studio', {
   appVersion:call('appVersion'),
   checkUpdates:call('checkUpdates'),
+  downloadUpdate:call('downloadUpdate'),
+  installUpdate:call('installUpdate'),
+  onUpdateStatus:listener=>ipcRenderer.on('update-status',(_event,state)=>listener(state)),
   openUpdate:call('openUpdate'),
   template:call('template'),
   openScript:call('openScript'),
