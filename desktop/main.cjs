@@ -218,15 +218,24 @@ const actions = {
     deckKeys.add(id)
     return deck
   },
-  async selectProject(id) {
+  async selectProject(id,pageCount) {
     if(sink) throw Error('Finish recording or exporting first.')
     if(id!==null && !deckKeys.has(id)) throw Error('Open this project first.')
     await savingSlides
     const settings=id?await library.settings(id):null
+    let embedded,warning
+    if(id && pageCount && !settings?.embeddedVideos) {
+      try {
+        embedded=await library.videos(id,pageCount)
+        if(embedded?.skipped) warning='Some PowerPoint videos are linked or unsupported. Use Add media to place a local MP4 or WebM.'
+      } catch {
+        warning='The slides opened, but the embedded videos could not be read. Check the saved PowerPoint copy and available disk space.'
+      }
+    }
     folder=id===null?rootFolder:library.workspace(id)
     currentProject=id
     active=null
-    return settings
+    return {settings,embedded,warning}
   },
   async deleteProject(id) {
     if(sink || recycling || id===currentProject) throw Error('Close the project first.')

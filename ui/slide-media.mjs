@@ -28,6 +28,9 @@ async function loadSource(item,url) {
     video.src=url
   })
   video.onloadeddata=video.onerror=null
+  // Read duration only on a visit. A recording snapshots this value for
+  // frame-accurate playback in the editor and export worker.
+  if(item.embedded) item.limit=Number.isFinite(video.duration)?video.duration:86400
   return video
 }
 
@@ -348,7 +351,9 @@ export function slideMedia(repaint) {
       try {return await prepareSlide(list(n),deck)}
       catch {
         // A missing local media file must not prevent the deck from opening.
-        notify('Slide '+n+' has unavailable media. Reinsert the missing files before recording.')
+        notify(list(n).some(item=>item.embedded)
+          ?'Slide '+n+' has unavailable media. For unsupported PowerPoint video, use Add media with H.264 MP4 or WebM.'
+          :'Slide '+n+' has unavailable media. Reinsert the missing files before recording.')
         const valid=await Promise.all(list(n).map(item=>prepareSlide([item],deck).catch(()=>null)))
         return {items:valid.flatMap(v=>v?.items||[]),sources:new Map(valid.flatMap(v=>v?[...v.sources]:[]))}
       }

@@ -101,7 +101,13 @@ Choose the export resolution (540p, 720p or 1080p) beside **Export video**. Expo
 | PowerPoint | Both `.ppt` and `.pptx` need [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/) installed in a standard location for your operating system. Alternatively, save a PDF in PowerPoint. Conversion uses a temporary copy and a separate LibreOffice profile with macros disabled and untrusted links blocked. |
 | HTML | One nonempty `<section>` per slide, up to 200 slides and 2 MB. Headings, paragraphs, lists, emphasis, code and line breaks use the app's theme. Scripts, attributes, external resources, custom CSS and embedded media are discarded. See [the sample talk](examples/talk.html). |
 
-Imported slides are static. PowerPoint animations, transitions, speaker notes and embedded media are excluded. Use the editor for transitions and media, and the Script panel for private cues. Office fonts and layout can change during conversion. Review the thumbnails first. Non-widescreen pages are centered with white margins.
+### Play a video embedded in PowerPoint
+
+Open a `.pptx` file or reopen an existing project that still has its `source.pptx` copy. ScholarPresents restores supported embedded videos on their original slides. Use the **Play** button on the video in Studio or while recording. Click again to pause. Videos start on click by default. Select a video in Studio to change its trigger, sound, position or size. The recording follows your playback timing and leaves out the controls.
+
+The app reads embedded MP4, M4V, MOV and WebM files with supported codecs. For an older `.ppt`, save as `.pptx` with the video embedded. For online links or unsupported formats, use **Add media** with a local H.264 MP4 or WebM. PDFs contain only the rendered slide. Earlier recordings keep their original footage. Rerecord a slide to add video playback to an existing take.
+
+The slide background remains a static rendering, which can include a poster behind the video. PowerPoint animations, transitions and speaker notes are excluded. Office fonts and layout can change during conversion. Review the thumbnails first. Non-widescreen pages are centered with white margins.
 
 ## Delete an entire recording
 

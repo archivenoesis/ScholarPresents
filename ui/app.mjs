@@ -160,7 +160,7 @@ async function load(file, sample = false, switchProject) {
   let first
   try {
     if(current) first = await current.slide(1,canvas.width)
-    if(switchProject) await switchProject()
+    if(switchProject) await switchProject(current?.count||0)
   } catch (error) { await current?.close(); throw error }
   focusMode(false)
   pageRequest++

@@ -132,7 +132,7 @@ jobs:
               esac
               gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "This release adds in-app updates for Windows and Debian-based Linux. Upgrade once from 0.4.2 or earlier using the installer. For future updates, choose Download update and Restart to update inside ScholarPresents. The Mac build still requires manual replacement.
+                --notes "Play embedded PowerPoint videos in Studio and while recording. Reopen a project with its saved PPTX to restore supported movies on their original slides. Use Play on the video, or select it to adjust sound, placement and automatic playback. Existing recordings stay unchanged.
 
           $note
 

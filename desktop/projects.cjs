@@ -30,6 +30,12 @@ function projects(root,trash) {
   }
   return {
     workspace,settings,
+    async videos(id,count) {
+      const data=await info(id)
+      if(!data.format || !/\.pptx$/i.test(data.source)) return null
+      const dir=workspace(id)
+      return require('./powerpoint.cjs').extractVideos(path.join(dir,'source.pptx'),path.join(dir,'slide-media'),count)
+    },
     async save(id,state) {
       await info(id)
       const dir=workspace(id),temp=path.join(dir,randomUUID()+'.tmp')

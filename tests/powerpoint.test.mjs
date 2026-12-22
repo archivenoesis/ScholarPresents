@@ -1,0 +1,58 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import {zipSync,strToU8} from 'fflate'
+import {extractVideos} from '../desktop/powerpoint.cjs'
+
+const namespaces='xmlns:p="urn:p" xmlns:a="urn:a" xmlns:p14="urn:p14" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+const picture=`<p:pic><p:nvPicPr><p:nvPr><a:videoFile r:link="video"/><p14:media r:embed="media"/></p:nvPr></p:nvPicPr>
+  <p:spPr><a:xfrm><a:off x="100" y="75"/><a:ext cx="200" cy="150"/></a:xfrm></p:spPr></p:pic>`
+
+async function fixture(t,{hidden=false,external=false,group=false}={}) {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'pptx-video-'))
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}))
+  const file=path.join(dir,'source.pptx')
+  const mediaDir=path.join(dir,'slide-media')
+  const target=external?'TargetMode="External" Target="https://example.invalid/clip.mp4"':'Target="../media/clip.mp4"'
+  const video=group?`<p:grpSp><p:grpSpPr><a:xfrm><a:off x="50" y="30"/><a:ext cx="200" cy="150"/><a:chOff x="100" y="75"/><a:chExt cx="400" cy="300"/></a:xfrm></p:grpSpPr>${picture}</p:grpSp>`:picture
+  const files={
+    'ppt/presentation.xml':`<p:presentation ${namespaces}><p:sldIdLst><p:sldId r:id="first"/><p:sldId r:id="movie"/></p:sldIdLst><p:sldSz cx="400" cy="300"/></p:presentation>`,
+    'ppt/_rels/presentation.xml.rels':'<Relationships><Relationship Id="movie" Type="rel/slide" Target="slides/slide1.xml"/><Relationship Id="first" Type="rel/slide" Target="slides/slide8.xml"/></Relationships>',
+    'ppt/slides/slide8.xml':`<p:sld ${namespaces} show="${hidden?0:1}"/>`,
+    'ppt/slides/slide1.xml':`<p:sld ${namespaces}>${video}</p:sld>`,
+    'ppt/slides/_rels/slide1.xml.rels':`<Relationships><Relationship Id="video" Type="rel/video" ${target}/><Relationship Id="media" Type="rel/media" ${target}/></Relationships>`,
+    'ppt/media/clip.mp4':'embedded movie bytes',
+    'ppt/media/unreferenced.mp4':'not a slide movie'
+  }
+  await fs.writeFile(file,zipSync(Object.fromEntries(Object.entries(files).map(([key,value])=>[key,strToU8(value)]))))
+  return {file,mediaDir}
+}
+
+test('PPTX uses slide order, centered 4:3 placement and one movie per shape',async t=>{
+  const {file,mediaDir}=await fixture(t)
+  const {media,skipped}=await extractVideos(file,mediaDir,2)
+  assert.equal(skipped,0)
+  assert.deepEqual(Object.keys(media),['2'])
+  assert.equal(media[2].length,1)
+  const [clip]=media[2]
+  assert.deepEqual([clip.x,clip.y,clip.width,clip.height],[.3125,.25,.375,.5])
+  assert(clip.manual && clip.embedded && clip.sound)
+  assert.deepEqual(await fs.readdir(mediaDir),[clip.file])
+  assert.equal(await fs.readFile(path.join(mediaDir,clip.file),'utf8'),'embedded movie bytes')
+})
+test('PPTX maps a grouped video when the PDF omits a hidden slide',async t=>{
+  const {file,mediaDir}=await fixture(t,{hidden:true,group:true})
+  const {media}=await extractVideos(file,mediaDir,1)
+  const [clip]=media[1]
+  assert.equal(clip.x,.21875)
+  assert.equal(clip.width,.1875)
+  assert.equal(clip.height,.25)
+})
+test('PPTX never follows external movie links or guesses mismatched slide numbers',async t=>{
+  const {file,mediaDir}=await fixture(t,{external:true})
+  assert.deepEqual(await extractVideos(file,mediaDir,2),{media:{},skipped:1})
+  await assert.rejects(extractVideos(file,mediaDir,1),/Slide order/)
+  await assert.rejects(fs.access(mediaDir))
+})

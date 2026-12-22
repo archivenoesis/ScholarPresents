@@ -1,4 +1,4 @@
-import { $,during } from './common.mjs'
+import { $,during,notify } from './common.mjs'
 import { prepareSwitch,clearEditor } from './editor.mjs'
 import { shutDown } from './devices.mjs'
 import { selectState,flushState } from './project-state.mjs'
@@ -51,16 +51,22 @@ export function setupHome(load,hideMedia) {
     if(!file) return
     await flushState()
     await prepareSwitch()
-    await load(file,false,async()=>{
+    let message
+    await load(file,false,async pageCount=>{
       if(importing) {
         Object.assign(file,await studio.saveDeck(id))
         id=file.notesKey
       }
       shutDown()
-      selectState(id,await studio.selectProject(id))
+      const {settings,embedded,warning}=await studio.selectProject(id,pageCount)
+      selectState(id,settings,embedded)
+      const slides=Object.keys(embedded?.media||{})
+      message=warning || (slides.length===1?'Embedded video ready on slide '+slides[0]+'. Press Play on the video.':
+        slides.length?'Embedded videos ready on '+slides.length+' slides. Press Play on a video.':'')
       clearEditor()
       document.body.dataset.project=id||''
     })
+    if(message) notify(message)
   }
   async function loose() {
     await activate({name:'Start a presentation',empty:true},null)

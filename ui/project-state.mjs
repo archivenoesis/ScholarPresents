@@ -5,16 +5,26 @@ import {notify} from './common.mjs'
 let current, state, queued=false, dirty=false
 let pending=Promise.resolve()
 const noteKey=(id,n)=>JSON.stringify(['speaker-notes',id,n])
-export function selectState(id,saved) {
+export function selectState(id,saved,embedded) {
   current=id
   state=saved||{notes:{},media:{}}
-  if(!id || saved) return
-  const media=localStorage.getItem('slide-items:'+id)
-  if(media) state.media=JSON.parse(media)
-  for(const k of Object.keys(localStorage)) {
-    if(k.startsWith('["speaker-notes","'+id+'",')) state.notes[JSON.parse(k)[2]]=localStorage.getItem(k)
+  if(!id) return
+  if(!saved) {
+    const media=localStorage.getItem('slide-items:'+id)
+    if(media) state.media=JSON.parse(media)
+    for(const k of Object.keys(localStorage)) {
+      if(k.startsWith('["speaker-notes","'+id+'",')) state.notes[JSON.parse(k)[2]]=localStorage.getItem(k)
+    }
+    if(media || Object.keys(state.notes).length) schedule()
   }
-  if(media || Object.keys(state.notes).length) schedule()
+  if(embedded && !state.embeddedVideos) {
+    for(const [n,videos] of Object.entries(embedded.media)) {
+      state.media[n]=[...videos,...(state.media[n]||[])]
+    }
+    // A deliberately removed video must stay removed on the next launch.
+    state.embeddedVideos=true
+    schedule()
+  }
 }
 function schedule() {
   dirty=true
