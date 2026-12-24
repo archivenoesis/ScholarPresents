@@ -208,7 +208,21 @@ The first run may download Electron. Preparation copies the browser libraries, f
 
 ## Release checks
 
-The [Windows workflow](.github/workflows/windows.yml) builds and tests pushes to main, pull requests and manual runs. It also installs and launches the installer on the disposable runner. The [Desktop installers workflow](.github/workflows/desktop.yml) builds and tests the selected platforms. Enable publish on main to release the tested packages. Keep Windows as the default latest release and use macos-v and linux-v tags for the other systems. Publish the Windows installer as `ScholarPresents-Setup-x64.exe` with `SHA256SUMS.txt` in the GitHub release. The download page in `docs/` links to the latest Windows installer and versioned macOS and Linux downloads. Update the versioned links when releasing.
+The [Windows checks](.github/workflows/windows.yml) build, install and launch the app on a disposable runner for pushes to main, pull requests and manual runs.
+
+### Release desktop installers
+
+Push a tag such as `v0.5.1` on the tested commit with the matching version in `package.json`. That starts three independent workflows. Each publishes as soon as its own installer passes the tests and checksum verification.
+
+| Workflow | Release tag | Download and updater files |
+| --- | --- | --- |
+| [Release Windows](https://github.com/archivenoesis/ScholarPresents/actions/workflows/release-windows.yml) | `v0.5.1` | Latest EXE, block map and `latest.yml` |
+| [Release macOS](https://github.com/archivenoesis/ScholarPresents/actions/workflows/release-macos.yml) | `macos-v0.5.1` | Universal DMG |
+| [Release Linux](https://github.com/archivenoesis/ScholarPresents/actions/workflows/release-linux.yml) | `linux-v0.5.1` | x64 DEB and `latest-linux.yml` |
+
+To retry just one OS, open its workflow in Actions, choose **Run workflow** on **main** and enter the original app tag (for example, `v0.5.1` for any of the three). Leave the tag blank for a test build without publishing. The macOS workflow also offers alternative runners if the default host is unavailable.
+
+Each release includes `SHA256SUMS.txt`. Only Windows sets GitHub’s latest release. Update the versioned macOS and Linux links in `docs/index.html` and this guide as each installer becomes available.
 
 The [Publish installer page workflow](.github/workflows/pages.yml) deploys the static download page and logo through GitHub Actions when the page or workflow changes on `main`. In **Settings → Pages**, set **Source** to **GitHub Actions**. To deploy manually, choose **Actions → Publish installer page → Run workflow** on `main`. The installer stays in GitHub Releases.
 

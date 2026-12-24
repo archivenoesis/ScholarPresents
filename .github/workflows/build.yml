@@ -1,0 +1,116 @@
+name: Build and test one desktop installer
+on:
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+      tag:
+        type: string
+        default: ''
+    outputs:
+      commit:
+        value: ${{ jobs.build.outputs.commit }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    env:
+      TAG: ${{ inputs.tag }}
+      ASSET: ${{ inputs.platform == 'macos' && 'ScholarPresents-macOS-universal.dmg' || inputs.platform == 'linux' && 'ScholarPresents-Linux-x64.deb' || 'ScholarPresents-Setup-x64.exe' }}
+    steps:
+      - name: Validate app tag
+        if: inputs.tag != ''
+        shell: bash
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          persist-credentials: false
+      - name: Check the source and package version
+        id: source
+        shell: bash
+        run: |
+          commit=$(git rev-parse HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then test "$commit" = "$GITHUB_SHA"; fi
+          if [[ -n "$TAG" ]]; then test "$TAG" = "v$(node -p "require('./package.json').version")"; fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - if: inputs.platform != 'windows'
+        run: npm run prepare:app
+      - if: inputs.platform == 'windows'
+        run: npm run test:app
+      - if: inputs.platform == 'windows'
+        run: npm run build
+      - if: inputs.platform == 'windows'
+        run: node tests/packaged.cjs
+      - name: Install and launch on the disposable Windows runner
+        if: inputs.platform == 'windows'
+        shell: pwsh
+        run: |
+          $installer = Get-Item 'dist/ScholarPresents Setup *.exe'
+          $destination = Join-Path $env:RUNNER_TEMP 'ScholarPresents'
+          $result = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru -WindowStyle Hidden
+          if ($result.ExitCode -ne 0) { throw "Installer exited with $($result.ExitCode)" }
+          node tests/packaged.cjs "$destination/ScholarPresents.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Installed smoke test failed." }
+          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          Copy-Item -LiteralPath $installer.FullName -Destination 'dist/ScholarPresents-Setup-x64.exe'
+          Copy-Item -LiteralPath ($installer.FullName + '.blockmap') -Destination 'dist/ScholarPresents-Setup-x64.exe.blockmap'
+          "$hash  ScholarPresents-Setup-x64.exe" | Set-Content 'dist/SHA256SUMS.txt' -Encoding ascii
+      - if: inputs.platform == 'windows'
+        run: node tools/update-feed.cjs
+      - if: inputs.platform == 'windows'
+        run: node tests/update-package.cjs
+      - name: Package and launch universal Mac app
+        if: inputs.platform == 'macos'
+        run: |
+          node_modules/.bin/electron-builder --mac dir --universal --publish never
+          app=dist/mac-universal/ScholarPresents.app
+          exe="$app/Contents/MacOS/ScholarPresents"
+          lipo "$exe" -verify_arch x86_64 arm64
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          node tests/packaged.cjs "$exe"
+          mkdir disk
+          ditto "$app" disk/ScholarPresents.app
+          ln -s /Applications disk/Applications
+          hdiutil create -volname ScholarPresents -srcfolder disk -format UDZO "dist/$ASSET"
+          hdiutil verify "dist/$ASSET"
+      - name: Install and launch Debian package
+        if: inputs.platform == 'linux'
+        run: |
+          node_modules/.bin/electron-builder --linux deb --x64 --publish never
+          sudo apt-get update -qq
+          sudo apt-get install -y "./dist/$ASSET" xvfb
+          xvfb-run -a node tests/packaged.cjs /opt/ScholarPresents/scholarpresents
+          node tools/update-feed.cjs
+          xvfb-run -a node tests/update-package.cjs
+      - if: inputs.platform != 'windows'
+        run: |
+          cd dist
+          shasum -a 256 "$ASSET" > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ inputs.platform }}
+          overwrite: true
+          path: |
+            dist/${{ env.ASSET }}
+            dist/SHA256SUMS.txt
+            dist/latest*.yml
+            dist/${{ env.ASSET }}.blockmap
+          if-no-files-found: error

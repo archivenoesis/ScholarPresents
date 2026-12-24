@@ -1,0 +1,26 @@
+name: Release macOS
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Existing app tag to publish (e.g. v0.5.1). Leave blank to build and test only.
+        type: string
+        required: false
+      runner:
+        description: Mac host for the universal installer
+        type: choice
+        options: [macos-latest, macos-26-intel, macos-15-intel]
+        default: macos-latest
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/release.yml
+    with:
+      platform: macos
+      runner: ${{ inputs.runner || 'macos-latest' }}
+      tag: ${{ github.event_name == 'push' && github.ref_name || inputs.tag_name || '' }}

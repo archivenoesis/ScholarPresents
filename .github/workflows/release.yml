@@ -1,0 +1,94 @@
+name: Release one desktop platform
+on:
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+
+# Retries of one platform never cancel or hold up another platform.
+concurrency:
+  group: installer-${{ inputs.platform }}-${{ inputs.tag || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: ${{ inputs.platform }}
+      runner: ${{ inputs.runner }}
+      tag: ${{ inputs.tag }}
+
+  publish:
+    needs: build
+    if: inputs.tag != '' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: Verify the app tag still points to the tested commit
+        env:
+          BUILT_SHA: ${{ needs.build.outputs.commit }}
+        run: test "$(git rev-parse HEAD)" = "$BUILT_SHA"
+      - uses: actions/download-artifact@v6
+        with:
+          name: installer-${{ inputs.platform }}
+          path: installer
+      - name: Verify and publish this installer
+        working-directory: installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TAG: ${{ inputs.tag }}
+          PLATFORM: ${{ inputs.platform }}
+          BUILT_SHA: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          version=${APP_TAG#v}
+          latest=false
+          case "$PLATFORM" in
+            windows)
+              os=Windows
+              tag="$APP_TAG"
+              latest=true
+              files=(ScholarPresents-Setup-x64.exe ScholarPresents-Setup-x64.exe.blockmap latest.yml)
+              note="Run the x64 EXE. Windows may show a publisher warning because this installer is unsigned."
+              ;;
+            macos)
+              os=macOS
+              tag="macos-$APP_TAG"
+              files=(ScholarPresents-macOS-universal.dmg)
+              note="Universal DMG for Apple silicon and Intel. Drag ScholarPresents to Applications. Ad-hoc signed and not notarized. Gatekeeper may block launch."
+              ;;
+            linux)
+              os=Linux
+              tag="linux-$APP_TAG"
+              files=(ScholarPresents-Linux-x64.deb latest-linux.yml)
+              note="Open the x64 DEB in your Ubuntu or Debian package installer."
+              ;;
+            *) exit 1 ;;
+          esac
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$tag" "${files[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --target "$BUILT_SHA" --latest="$latest" --title "ScholarPresents $version for $os" \
+            --notes "Choose Rerecord slide or Record more and set Preview before recording to 3, 5 or 10 seconds. Playback follows the edited video and audio. Recording begins automatically afterwards. Skip or cancel at any time.
+
+          To review a video file you insert or append, turn on Preview added videos in the video inspector.
+
+          In PowerPoint projects, select Animations and choose Prepare animations. This step requires Windows and desktop Microsoft PowerPoint in addition to LibreOffice for import. Prepared animations play automatically during recording and in focus mode. Slide changes stay manual. Interactive effects and slide transitions may differ, and animated backgrounds are muted.
+
+          $note
+
+          SHA256SUMS.txt is optional. Compare its checksum with the downloaded file to verify the download."

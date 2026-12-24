@@ -1,0 +1,21 @@
+name: Release Linux
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Existing app tag to publish (e.g. v0.5.1). Leave blank to build and test only.
+        type: string
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/release.yml
+    with:
+      platform: linux
+      runner: ubuntu-22.04
+      tag: ${{ github.event_name == 'push' && github.ref_name || inputs.tag_name || '' }}
