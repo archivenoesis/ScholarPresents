@@ -2,7 +2,20 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import updates from '../desktop/updates.cjs'
 import {resizeItem} from '../shared/placement.mjs'
-import {newEdit,overlayBox,ripple} from '../shared/timeline.mjs'
+import {newEdit,overlayBox,ripple,leadInRange} from '../shared/timeline.mjs'
+
+test('lead-in stops at the retake or append boundary and respects cuts',()=>{
+  const edit={video:[{id:'a',slide:1,start:0,length:12},{id:'b',slide:2,start:12,length:3},
+    {id:'c',slide:2,start:15,length:1},{id:'d',slide:3,start:16,length:2}]}
+  const [a,b,,d]=edit.video
+  assert.equal(leadInRange(edit,a,3),null)
+  assert.equal(leadInRange(edit,b,0),null)
+  assert.deepEqual(leadInRange(edit,b,10),{start:2,end:12})
+  assert.deepEqual(leadInRange(edit,d,5),{start:12,end:16})
+  assert.deepEqual(leadInRange(edit,d,3),{start:13,end:16})
+  for(const seconds of [3,5,10]) assert.deepEqual(leadInRange(edit,null,seconds),{start:18-seconds,end:18})
+  assert.deepEqual(leadInRange({video:[{...a,length:2}]},null,5),{start:0,end:2})
+})
 
 const stable=tag=>({tag_name:updates.prefix+tag,assets:[{name:updates.installer,size:100,state:'uploaded'}]})
 test('compare numeric versions and prefer a matching stable release over a preview',()=>{

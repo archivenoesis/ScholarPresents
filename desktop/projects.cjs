@@ -30,6 +30,13 @@ function projects(root,trash) {
   }
   return {
     workspace,settings,
+    async animations(id,count,signal,progress) {
+      const data=await info(id)
+      const ext=path.extname(data.source||'').toLowerCase()
+      if(!data.format || !['.ppt','.pptx'].includes(ext)) throw Error('Open a PowerPoint project first.')
+      const dir=workspace(id)
+      return require('./animations.cjs').prepareAnimations(path.join(dir,'source'+ext),path.join(dir,'slide-media'),count,signal,progress)
+    },
     async videos(id,count) {
       const data=await info(id)
       if(!data.format || !/\.pptx$/i.test(data.source)) return null
@@ -102,7 +109,7 @@ function projects(root,trash) {
       const data=await info(id)
       if(!data.format) return {name:data.name,notesKey:id,empty:true}
       const deck=await readDeck(path.join(workspace(id),'deck.'+data.format))
-      return {...deck,name:data.name,notesKey:id}
+      return {...deck,name:data.name,notesKey:id,powerPoint:/\.pptx?$/i.test(data.source)}
     },
     async remove(id) {
       await info(id)

@@ -635,7 +635,7 @@ function recordAnother(append=false) {
         })
         notify('Recording added to the end.')
       }
-      window.dispatchEvent(new CustomEvent('record-clip',{detail:{take,finish,append}}))
+      window.dispatchEvent(new CustomEvent('record-clip',{detail:{take,edit,finish,append}}))
       return
     }
     let image
@@ -670,7 +670,7 @@ function recordAnother(append=false) {
       notify('New take selected. Your earlier recording is in Take history.')
     }
     const bundle=await prepareSlide(structuredClone(clip.media||[]),null,take.id)
-    window.dispatchEvent(new CustomEvent('record-clip',{detail:{take,clip,image,finish,append,bundle}}))
+    window.dispatchEvent(new CustomEvent('record-clip',{detail:{take,edit,clip,image,finish,append,bundle}}))
   })
 }
 
@@ -832,13 +832,15 @@ function inspector() {
       fade(c)
       if(c.audio) separate()
       add('p','Split this clip and delete a piece to trim the insert.')
-    } else {
-      action('Rerecord slide',()=>recordAnother(),'rerecord')
-      action('Record more',()=>recordAnother(true),'recordMore')
+    } else action('Rerecord slide',()=>recordAnother(),'rerecord')
+    action('Record more',()=>recordAnother(true),'recordMore')
+    $('recordMore').title='Record across the whole deck and add the recording at the end'
+    if(c.slide) {
       action('Take history ('+choices(c).length+')',showHistory,'historyButton')
-      $('recordMore').title='Record across the whole deck and add the recording at the end'
       if(!layerData(take,c)) add('p','Choose the original deck to record this slide again.')
     }
+    choice('Preview added videos','insertLead',[['0','Off'],['3','From 3 s before'],['5','From 5 s before'],['10','From 10 s before']],
+      localStorage.insertLead||'0',v=>{localStorage.insertLead=v})
     if(edit.video.length<2) return
     add('h4','Transition')
     const group=create('div','effects')
@@ -966,8 +968,8 @@ function addMedia(insert,append=false) {
   during(insert?'Opening video…':'Opening overlay…',async()=>{
     const media=await inspectMedia(take.id,insert)
     if(!media) return
+    const id=key()
     mutate(()=>{
-      const id=key()
       const at=append?preview.length:preview.time
       const item={...media,id,start:at,offset:0,length:media.limit,fade:0}
       first=last=null
@@ -986,6 +988,12 @@ function addMedia(insert,append=false) {
       }
       selectedId=id
     })
+    const seconds=Number(localStorage.insertLead)
+    if(insert && selectedId===id && [3,5,10].includes(seconds)) {
+      const clip=selected()
+      preview.seek(Math.max(0,clip.start-seconds))
+      preview.play(Math.min(clip.start+3,endOf(clip)))
+    }
   })
 }
 $('addOverlay').onclick=()=>addMedia(false)

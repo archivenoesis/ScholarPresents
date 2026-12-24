@@ -132,13 +132,11 @@ jobs:
               esac
               gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
                 --title "ScholarPresents $version for $os" \
-                --notes "Record audio from Home without a deck or camera. Save a compact Ogg Opus file or an uncompressed WAV.
+                --notes "Choose Rerecord slide or Record more and set Preview before recording to 3, 5 or 10 seconds. Playback follows the edited video and audio. Recording begins automatically afterwards. Skip or cancel at any time.
 
-          In Studio, open Camera settings and choose Use phone camera. Use USB webcam mode on supported Android phones or connect wirelessly through Link to Windows on Windows 11.
+          To review a video file you insert or append, turn on Preview added videos in the video inspector.
 
-          After cutting out the middle of a slide or inserted video, select either remaining piece and press M to merge. Playback and export skip the removed footage and sound. Use version 0.5.0 or later to reopen projects containing these merges.
-
-          Choose Smaller file to export with VP9 at your selected resolution. It takes longer and can change fine detail. Fast remains the default and reuses unchanged footage where possible.
+          In PowerPoint projects, select Animations and choose Prepare animations. This step requires Windows and desktop Microsoft PowerPoint in addition to LibreOffice for import. Prepared animations play automatically during recording and in focus mode. Slide changes stay manual. Interactive effects and slide transitions may differ, and animated backgrounds are muted.
 
           $note
 

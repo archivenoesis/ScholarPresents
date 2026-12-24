@@ -15,7 +15,7 @@ protocol.registerSchemesAsPrivileged([{
   scheme: 'studio', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
 }])
 
-let window, folder, active, sink
+let window, folder, active, sink, rendering
 const {projects,isProject}=require('./projects.cjs')
 let library,rootFolder,currentProject=null,pendingDeck
 // Keep one immutable source per open large PDF. Send PDF.js only the
@@ -30,7 +30,7 @@ function exposeDeck(deck) {
 let savingSlides=Promise.resolve(),slideWrites=0
 const updater=updates.controller({
   packaged:app.isPackaged,
-  blocked:()=>!!sink || recycling || slideWrites>0,
+  blocked:()=>!!sink || !!rendering || recycling || slideWrites>0,
   notify:state=>{
     if(window && !window.isDestroyed()) window.webContents.send('update-status',state)
   }
@@ -233,8 +233,18 @@ const actions = {
     await library.attach(project.notesKey,file,deck)
     rememberConversion(deck,library.workspace(project.notesKey))
     deckKeys.add(project.notesKey)
-    return {name:project.name,notesKey:project.notesKey}
+    return {name:project.name,notesKey:project.notesKey,powerPoint:/\.pptx?$/i.test(file)}
   },
+  async prepareAnimations(id,count) {
+    if(!id || currentProject!==id || sink || rendering) throw Error('Open a PowerPoint project and finish recording first.')
+    rendering=new AbortController()
+    try {
+      return await library.animations(id,count,rendering.signal,n=>{
+        if(!window.isDestroyed()) window.webContents.send('animation-progress',n)
+      })
+    } finally {rendering=null}
+  },
+  cancelAnimations() {rendering?.abort()},
   cancelDeck() {pendingDeck=null},
   async openProject(id) {
     if(sink) throw Error('Finish recording or exporting first.')
@@ -478,6 +488,7 @@ app.whenReady().then(async () => {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.on('close', event => {
+    rendering?.abort()
     if(!sink && slideWrites) {
       event.preventDefault()
       savingSlides.then(()=>{if(!window.isDestroyed()) window.close()})

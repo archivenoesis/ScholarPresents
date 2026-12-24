@@ -4,6 +4,23 @@ import { clamp, cameraBox, keptRanges, shapeOf } from './model.mjs'
 export const key = () => crypto.randomUUID()
 export const endOf = clip => clip.start + clip.length
 export const duration = edit => endOf(edit.video.at(-1))
+
+// A retake cues the preceding slide (including any splits left by cuts).
+// Record more cues the whole edited tail, even across short slides.
+export function leadInRange(edit,clip,seconds) {
+  if(![3,5,10].includes(seconds)) return null
+  const end=clip ? clip.start : duration(edit)
+  if(end<=0) return null
+  let start=Math.max(0,end-seconds)
+  if(clip) {
+    let i=edit.video.findIndex(c=>c.id===clip.id)-1
+    if(i<0) return null
+    const previous=edit.video[i]
+    while(i>0 && previous.slide && edit.video[i-1].slide===previous.slide) i--
+    start=Math.max(start,edit.video[i].start)
+  }
+  return start<end ? {start,end} : null
+}
 export const contains = (c,t) => c.start <= t && endOf(c) > t
 export const assetUrl = (id, file) => 'studio://local/assets/' + id + '/' + file
 

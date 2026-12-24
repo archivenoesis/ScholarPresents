@@ -10,10 +10,10 @@ export class Preview {
   pictures=new Map()
   dirty=true
   frame=0
-  constructor(take, onUpdate) {
+  constructor(take, onUpdate, canvas=$('player')) {
     this.take=take
     this.onUpdate=onUpdate
-    this.canvas=$('player')
+    this.canvas=canvas
     this.ctx=this.canvas.getContext('2d',{alpha:false,desynchronized:true})
     this.canvas.dataset.take=take.id
     this.canvas.dataset.ready='false'
@@ -139,7 +139,11 @@ export class Preview {
     if (this.closed) return
     if (this.running) {
       this.advance(performance.now())
-      if (this.time>=this.length) this.pause()
+      if(this.time>=this.until) {
+        this.time=this.until
+        this.pause()
+        if(this.onEnd) return this.onEnd()
+      }
       if (this.running) this.frame=requestAnimationFrame(this.tick)
     }
     if (this.running && !this.dirty && now-this.lastDraw<30) return
@@ -195,8 +199,10 @@ export class Preview {
     this.time=Math.max(0,Math.min(time,this.length))
     this.request()
   }
-  play() {
-    if (this.time>=this.length-.005) this.time=0
+  play(until=this.length, onEnd) {
+    this.until=Math.min(until,this.length)
+    this.onEnd=onEnd
+    if (!onEnd && until===this.length && this.time>=this.length-.005) this.time=0
     // A clip that reached its natural end stays ended until repositioned,
     // even when the previous paused frame used the same timeline offset.
     for(const node of this.media.values()) node.timelineOffset=null

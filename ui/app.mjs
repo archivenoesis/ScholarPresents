@@ -7,6 +7,8 @@ import { Recording } from './media.mjs'
 import { showEditor, showStudio, playPause } from './editor.mjs'
 import { scriptDeck } from './scripts.mjs'
 import { notesFor } from './notes.mjs'
+import { configureLeadIn, playLeadIn } from './lead-in.mjs'
+import { animationControls } from './animations.mjs'
 
 import './updates.mjs'
 import { setupHome } from './projects.mjs'
@@ -18,6 +20,12 @@ const c = canvas.getContext('2d', { alpha: false })
 let deck, slide, index = 1, requested = 1, recording, retake
 let lastPainted, pageRequest=0
 const media=slideMedia(()=>{lastPainted=null;paint()})
+const configureAnimations=animationControls(media,()=>index,async()=>{
+  pageRequest++
+  requested=index
+  display(index,slide,await media.prepare(index))
+  for(let n=1;n<=deck.count;n++) media.thumbnail(n)
+})
 $('checkUpdates').addEventListener('click',()=>media.hide())
 const quality=$('quality')
 quality.value=localStorage.recordHeight || '720'
@@ -84,7 +92,8 @@ window.addEventListener('record-clip',async({detail})=>{
   $('takeBar').hidden=false
   $('deckName').textContent=detail.take.name
   $('takeMode').textContent=detail.append?'Record more':'Rerecord slide '+detail.clip.slide
-  $('takeBar').querySelector('span').textContent=detail.append?'Choose any slide. New slides will be added at the end.':'Only this slide will be recorded.'
+  $('takeHint').textContent=detail.append?'Choose any slide to append.':'Only this slide will change.'
+  configureLeadIn(detail)
   notesFor(detail.take.notesKey||detail.take.id,detail.append?index:detail.clip.slide)
   paint()
 })
@@ -195,6 +204,7 @@ async function load(file, sample = false, switchProject) {
   thumbObserver?.disconnect()
   deck?.close()
   deck = current
+  configureAnimations(file.powerPoint?file.notesKey:null,deck?.count)
   document.body.classList.toggle('blank',!deck)
   if(!deck) {
     requested=index=1
@@ -265,6 +275,8 @@ $('focus').onclick = () => focusMode(!document.body.classList.contains('focus'))
 
 function controls() {
   const live = !!recording, paused = recording?.paused
+  $('leadSeconds').disabled=live
+  $('animations').disabled=live
   $('open').disabled = $('library').disabled = live
   $('home').disabled=live || !!retake
 
@@ -303,6 +315,7 @@ $('record').onclick = () => {
   return during('Starting recorder…', async () => {
     await devicesReady()
     await media.rewind()
+    if(retake && !await playLeadIn(retake)) return
     const take = new Recording(canvas, await audioTrack(), async error => {
       if (recording !== take) return
       recording = null

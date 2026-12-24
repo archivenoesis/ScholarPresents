@@ -60,6 +60,14 @@ export function setNote(id,n,value) {
 export function getMedia(id) {
   return id && id===current ? structuredClone(state.media) : JSON.parse(localStorage.getItem('slide-items:'+id)||'{}')
 }
+export function getAnimations(id) {
+  return id && id===current ? state.animations : null
+}
+export function saveAnimations(id,animations) {
+  if(!id || id!==current) throw Error('Open a PowerPoint project first.')
+  state.animations=animations
+  schedule()
+}
 export function setMedia(id,items) {
   if(id && id===current) {
     state.media=structuredClone(items)

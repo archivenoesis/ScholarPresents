@@ -31,6 +31,11 @@ async function loadSource(item,url) {
   // Read duration only on a visit. A recording snapshots this value for
   // frame-accurate playback in the editor and export worker.
   if(item.embedded) item.limit=Number.isFinite(video.duration)?video.duration:86400
+  if(item.animation) {
+    const aspect=video.videoWidth/video.videoHeight
+    const width=Math.min(1,aspect*9/16),height=width*16/9/aspect
+    Object.assign(item,{aspect,width,height,x:(1-width)/2,y:(1-height)/2})
+  }
   return video
 }
 
@@ -73,7 +78,16 @@ export function slideMedia(repaint) {
   const buttons=new Map()
   const resume=new Set()
   const source=item=>active.sources.get(item.file)
-  const list=n=>pages[n] || []
+  let animations={}
+  // Keep the original PowerPoint media available when motion is disabled.
+  const list=n=>{
+    const items=pages[n] || []
+    if(!animations[n]) return items
+    const motion={file:animations[n],type:'video',name:'PowerPoint animation',animation:true,
+      embedded:true,manual:false,audio:false,sound:false,gain:1}
+    return [motion,...items.filter(item=>!item.embedded)]
+  }
+  const layers=()=>active.items.filter(item=>!item.animation)
   const videoNodes=()=>active.items.filter(isVideo).map(source)
 
   function thumbnail(n=number) {
@@ -124,7 +138,7 @@ export function slideMedia(repaint) {
     buttons.clear()
     $('videoControls').replaceChildren()
     for(const item of active.items) {
-      if(!isVideo(item)) continue
+      if(!isVideo(item) || item.animation) continue
       const b=videoButton($('videoControls'),()=>{
         if(editable()) select(item)
         toggleVideo(item)
@@ -136,14 +150,15 @@ export function slideMedia(repaint) {
   }
 
   function updateButtons() {
-    $('editSlideMedia').hidden=!editable() || !active.items.length
+    $('editSlideMedia').hidden=!editable() || !layers().length
     $('addSlideMedia').hidden=presenting
   }
 
   function persist() {
     updateButtons()
     if(active.project) return true
-    if(active.items.length) pages[number]=active.items
+    if(animations[number]) pages[number]=[...(pages[number]||[]).filter(i=>i.embedded),...layers()]
+    else if(active.items.length) pages[number]=active.items
     else delete pages[number]
     thumbnail()
     try {
@@ -203,11 +218,11 @@ export function slideMedia(repaint) {
     if(!item) return
     const layer=$('slideLayer')
     layer.replaceChildren()
-    for(const [i,c] of active.items.entries()) layer.add(new Option((i+1)+' · '+c.name,c.file))
+    for(const [i,c] of layers().entries()) layer.add(new Option((i+1)+' · '+c.name,c.file))
     layer.value=item.file
     $('videoTrigger').hidden=$('slidePlay').hidden=!isVideo(item)
     $('slideSound').hidden=!item.audio
-    $('slideFront').hidden=active.items.length===1
+    $('slideFront').hidden=layers().length===1
     $('slideFront').disabled=item===active.items.at(-1)
     buttonState()
     place()
@@ -249,6 +264,13 @@ export function slideMedia(repaint) {
   function startVideos() {
     for(const item of active.items) if(isVideo(item) && !item.manual) play(item)
   }
+  function playAnimation() {
+    const motion=active.items.find(item=>item.animation)
+    if(motion) {
+      source(motion).currentTime=0
+      play(motion)
+    }
+  }
   function silence() {
     playSession++
     for(const node of videoNodes()) {
@@ -273,6 +295,7 @@ export function slideMedia(repaint) {
     resume.clear()
     if(live && paused) for(const item of active.items) if(isVideo(item) && !item.manual) resume.add(item)
     if(live && !paused) startVideos()
+    if(!live && presenting) playAnimation()
   }
 
   $('addSlideMedia').onclick=()=>during('Adding media to this slide…',async()=>{
@@ -300,7 +323,7 @@ export function slideMedia(repaint) {
     select(item)
   })
 
-  $('editSlideMedia').onclick=()=>select(active.items.at(-1))
+  $('editSlideMedia').onclick=()=>select(layers().at(-1))
   $('slideLayer').onchange=e=>select(active.items.find(c=>c.file===e.target.value))
   $('doneMedia').onclick=()=>select(null)
   function toggleVideo(item) {
@@ -345,7 +368,7 @@ export function slideMedia(repaint) {
     if(!editable() || e.button!==0 || e.target.closest('#slideTools,#overlay')) return
     const rect=frame.getBoundingClientRect()
     const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height
-    const item=box.contains(e.target)?selected:active.items.findLast(c=>x>=c.x && x<=c.x+c.width && y>=c.y && y<=c.y+c.height)
+    const item=box.contains(e.target)?selected:layers().findLast(c=>x>=c.x && x<=c.x+c.width && y>=c.y && y<=c.y+c.height)
     select(item)
     if(!item) return
     e.preventDefault()
@@ -381,7 +404,10 @@ export function slideMedia(repaint) {
   })
 
   return {
+    setAnimations(files) {animations=files||{}},
+    playAnimation,
     present(on) {
+      if(!live && on && !presenting) playAnimation()
       presenting=on
       if(on) select(null,true)
       updateButtons()

@@ -96,6 +96,10 @@ Select a slide clip and choose **Rerecord slide**, then start and stop recording
 
 **Record more** opens the full presentation, starting at slide 1. If prompted, choose the original deck. Choose any starting slide and navigate freely while recording. Stopping appends the whole session to your timeline. Each visit has its own take history.
 
+In either mode, set **Preview before recording** to **3 s**, **5 s** or **10 s**, then click **Start recording**. A retake plays the end of the preceding slide, up to the length available. **Record more** plays the end of your edited timeline. You hear the edited audio and see a countdown. Recording begins automatically after playback and the preview stays out of your new take. **Record now** skips ahead. **Cancel** returns to setup. The setting starts off, is remembered on this computer and is hidden when there is no earlier footage.
+
+For files you insert or append, set **Preview added videos** in the video inspector. Playback starts up to 3, 5 or 10 seconds before the join and continues through the first three seconds of the added video.
+
 | Track | Editing controls |
 | --- | --- |
 | Video | Drag the ruler to scrub. Select a clip, split it, drag an edge inward to trim it, or delete it. Video trims and cuts close the gap on every track. Click the arrow button where two clips meet to choose Cut, Dissolve, Wipe or Push and set the duration. This also works between two imported videos. Apply a transition globally or at the end of one clip. |
@@ -142,13 +146,21 @@ Static slides hold their picture between changes. Animated edits render at up to
 | PowerPoint | Both `.ppt` and `.pptx` need [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/) installed in a standard location for your operating system. Alternatively, save a PDF in PowerPoint. Conversion uses a temporary copy and a separate LibreOffice profile with macros disabled and untrusted links blocked. |
 | HTML | One nonempty `<section>` per slide, up to 200 slides and 2 MB. Headings, paragraphs, lists, emphasis, code and line breaks use the app's theme. Scripts, attributes, external resources, custom CSS and embedded media are discarded. See [the sample talk](examples/talk.html). |
 
+### Play PowerPoint animations automatically
+
+Open a trusted PPT or PPTX project on Windows with LibreOffice and desktop Microsoft PowerPoint installed. In Studio, choose **Animations** and **Prepare animations**. ScholarPresents uses [PowerPoint’s video export](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.presentation.createvideo) on a temporary copy with macros disabled. It saves an MP4 per animated slide in the project, so preparation takes time and extra disk space. You can reuse the files when reopening the project.
+
+Choose **Replay slide** to check the timing. Each animated slide starts when you enter it in focus mode or during recording, pauses with the recording and holds its final frame. Advance slides yourself. The camera and added media stay on top. Existing recordings retain their own copy. To return to static slides and the original embedded video controls, choose **Animations** and **Turn off**.
+
+PowerPoint applies its saved timings and chooses the pace for untimed clicks. Use rehearsed timings for precise cues. Interactive triggers, links and transitions between slides may differ from a live slide show. The animated background is muted, including any embedded videos or PowerPoint narration. Use the microphone for your own narration.
+
 ### Play a video embedded in PowerPoint
 
 Open a `.pptx` file or reopen an existing project that still has its `source.pptx` copy. ScholarPresents restores supported embedded videos on their original slides. Use the **Play** button on the video in Studio or while recording. Click again to pause. Videos start on click by default. Select a video in Studio to change its trigger, sound, position or size. The recording follows your playback timing and leaves out the controls.
 
 The app reads embedded MP4, M4V, MOV and WebM files with supported codecs. For an older `.ppt`, save as `.pptx` with the video embedded. For online links or unsupported formats, use **Add media** with a local H.264 MP4 or WebM. PDFs contain only the rendered slide. Earlier recordings keep their original footage. Rerecord a slide to add video playback to an existing take.
 
-The slide background remains a static rendering, which can include a poster behind the video. PowerPoint animations, transitions and speaker notes are excluded. Office fonts and layout can change during conversion. Review the thumbnails first. Non-widescreen pages are centered with white margins.
+By default the slide background is a static rendering, which can include a poster behind the video. PowerPoint speaker notes are excluded. Office fonts and layout can change during conversion. Review the thumbnails first. Non-widescreen pages are centered with white margins.
 
 ## Delete an entire recording
 
