@@ -1,6 +1,7 @@
 import { MediaStreamAudioTrackSource, OggOutputFormat, WavOutputFormat, Output, StreamTarget } from '/vendor/media.mjs'
 import { SessionClock, timecode } from '/shared/model.mjs'
 import { $, label } from './common.mjs'
+import { countdown } from './countdown.mjs'
 
 // Home keeps Studio's camera and slide mixer off. Only this microphone
 // track goes to the audio file, including when a project is already open.
@@ -9,7 +10,7 @@ const state=$('voiceState'), message=$('voiceMessage'), timer=$('voiceTimer')
 let stream, context, frame, request=0, recording, busy=false
 
 function controls() {
-  input.disabled=format.disabled=busy || !!recording
+  $('voiceCountdown').disabled=input.disabled=format.disabled=busy || !!recording
   $('closeAudio').hidden=$('startAudio').hidden=!!recording
   $('closeAudio').disabled=busy
   $('startAudio').disabled=busy || !stream?.active
@@ -102,6 +103,7 @@ $('startAudio').onclick=async()=>{
     const wav=format.value==='wav'
     opened=await studio.beginAudio(format.value)
     if(!opened) return
+    if(!await countdown()) return await studio.abort()
     if(!stream?.active) throw Error('Reconnect your microphone and try again.')
     const target=new StreamTarget(new WritableStream({
       write:({position,data})=>studio.write(position,data)

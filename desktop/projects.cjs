@@ -37,11 +37,11 @@ function projects(root,trash) {
       const dir=workspace(id)
       return require('./animations.cjs').prepareAnimations(path.join(dir,'source'+ext),path.join(dir,'slide-media'),count,signal,progress)
     },
-    async videos(id,count) {
+    async videos(id,count,checkStepsOnly=false) {
       const data=await info(id)
       if(!data.format || !/\.pptx$/i.test(data.source)) return null
       const dir=workspace(id)
-      return require('./powerpoint.cjs').extractVideos(path.join(dir,'source.pptx'),path.join(dir,'slide-media'),count)
+      return require('./powerpoint.cjs').extractVideos(path.join(dir,'source.pptx'),path.join(dir,'slide-media'),count,checkStepsOnly)
     },
     async save(id,state) {
       await info(id)

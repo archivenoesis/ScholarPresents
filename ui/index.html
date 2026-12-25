@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="production.css">
 <link rel="stylesheet" href="slide-media.css">
 <link rel="stylesheet" href="presenter.css">
+<link rel="stylesheet" href="workshop.css">
 <script src="/vendor/lucide.js"></script>
 <script src="/vendor/purify.js"></script>
 <script src="/vendor/html2canvas.js"></script>
@@ -29,10 +30,12 @@
     <button id="library"><i data-lucide="folder-open"></i>Recordings</button>
     <button id="open" class="primary"><i data-lucide="upload"></i>Open deck</button>
     <select id="exportQuality" title="Export resolution" aria-label="Export resolution" hidden><option value="540">540p</option><option value="720">720p</option><option value="1080">1080p</option></select>
-    <select id="exportMode" title="Fast reuses original footage. Smaller file uses VP9 at the selected resolution. It takes longer and may change fine detail." aria-label="Export compression" hidden>
-      <option value="fast">Fast</option>
-      <option value="small">Smaller file</option>
+    <select id="exportMode" title="Fast WebM reuses original footage. Smaller WebM uses VP9. MP4 converts to H.264 and AAC." aria-label="Export format" hidden>
+      <option value="fast">WebM · Fast</option>
+      <option value="small">WebM · Smaller</option>
+      <option value="mp4">MP4 · H.264</option>
     </select>
+    <label id="markerOption" hidden title="Save slide times in a separate .markers.json file"><input id="exportMarkers" type="checkbox">Markers</label>
     <button id="export" hidden class="primary"><i data-lucide="download"></i>Export video</button>
   </div>
 </header>
@@ -55,6 +58,7 @@
     <p id="projectStatus" role="status"></p>
     <div class="info recent">
       <h2 class="row"><i data-lucide="clock-3"></i>Recent Projects</h2>
+      <button class="outline" id="showStorage"><i data-lucide="hard-drive"></i>Storage</button>
       <label class="row"><i data-lucide="search"></i><input id="projectSearch" type="search" placeholder="Search projects" aria-label="Search projects"></label>
     </div>
     <div id="projectList"></div>
@@ -68,6 +72,7 @@
     <option value="ogg">Ogg Opus · Smaller file</option>
     <option value="wav">WAV · Uncompressed</option>
   </select></label>
+  <label>Countdown<select id="voiceCountdown" data-count></select></label>
   <div class="voiceMonitor">
     <div class="info"><span id="voiceState">Ready</span><time id="voiceTimer">00:00:00</time></div>
     <meter id="voiceMeter" aria-label="Microphone level" min="0" max="1" high=".9"></meter>
@@ -116,6 +121,12 @@
           </div>
         </div>
         <textarea id="scriptText" aria-label="Private slide script" placeholder="Type your script here or import a file…" spellcheck="true"></textarea>
+        <div class="row" id="prompter">
+          <button class="square" id="scrollScript" title="Auto-scroll script" aria-label="Auto-scroll script" aria-pressed="false"><i data-lucide="play"></i></button>
+          <input id="scriptSpeed" type="range" min="5" max="90" step="5" value="25" aria-label="Script scroll speed">
+          <output for="scriptSpeed" id="speedValue"></output>
+          <button class="square" id="scriptTop" title="Back to top" aria-label="Back to top"><i data-lucide="arrow-up-to-line"></i></button>
+        </div>
         <small><i data-lucide="eye-off"></i>Hidden from video</small>
       </div>
     </section>
@@ -193,6 +204,7 @@
         <div class="settings" id="videoSettings" hidden>
           <label>Camera<select id="videoInput"></select></label>
           <button id="phoneCamera" aria-haspopup="dialog"><i data-lucide="smartphone"></i>Use phone camera</button>
+          <label>Camera fit<select id="cameraFit" title="Fill the camera shape without stretching the image"><option value="auto">Auto · Remove black bars</option></select><small id="fitStatus"></small></label>
           <label>Shape<select id="shape"></select></label>
           <label>Camera quality<select id="cameraQuality"><option value="360">360p · Compact</option><option value="480">480p · Standard</option><option value="720">720p · HD</option><option value="1080">1080p · Full HD</option></select></label>
           <small id="cameraInfo">Actual detail depends on your webcam.</small>
@@ -203,6 +215,7 @@
       </div>
       <div class="rule"></div>
       <span id="timer">00:00:00</span>
+      <label id="countChoice" title="Recording countdown"><i data-lucide="timer"></i><select id="recordCountdown" aria-label="Recording countdown" data-count></select></label>
       <button id="pause" class="outline" hidden><i data-lucide="pause"></i>Pause</button>
       <button id="record" disabled><i data-lucide="circle"></i>Start recording</button>
     </div>
@@ -213,7 +226,7 @@
     <button class="square" id="motionClose" aria-label="Close"><i data-lucide="x"></i></button>
   </div>
   <p>Timed animations play automatically when you record or present in focus mode. You still choose when to advance each slide.</p>
-  <p>PowerPoint sets the pace for untimed clicks. Interactive triggers and transitions between slides may differ. The animated background is muted and replaces embedded video controls on that slide.</p>
+  <p id="motionDetails">PowerPoint sets the pace for untimed clicks. Interactive triggers and transitions between slides may differ. The animated background is muted and replaces embedded video controls on that slide.</p>
   <p id="motionStatus" role="status"></p>
   <div class="row">
     <button id="motionPreview" class="outline" hidden><i data-lucide="play"></i>Replay slide</button>
@@ -258,6 +271,7 @@
     <button class="outline" id="refreshPhones" title="Refresh cameras"><i data-lucide="refresh-cw"></i>Refresh</button>
   </div>
   <p id="phoneStatus" role="status"></p>
+  <small>Auto fit removes black side bars. If any remain, choose Portrait phone or Tall phone under Camera fit.</small>
   <div class="info">
     <button class="outline" id="closePhone">Cancel</button>
     <button class="primary" id="usePhone"><i data-lucide="video"></i>Use camera</button>
@@ -278,6 +292,7 @@
       <div class="stage">
         <div id="viewer">
           <canvas width="1280" height="720" id="player" aria-label="Edited video preview"></canvas>
+          <div id="captionLine" hidden></div>
           <div id="editorVideoControls"></div>
           <div id="transformBox" hidden tabindex="0" aria-label="Drag to move, use the corner to resize"><div id="resizeGrip"><i data-lucide="move-diagonal-2"></i></div></div>
         </div>
@@ -401,6 +416,7 @@
   <div class="info"><h2 id="historyTitle"></h2><button id="historyClose" class="square" aria-label="Close"><i data-lucide="x"></i></button></div>
   <p>Unused takes expire after 3 hours. Select the bookmark to keep a take. Takes in use stay safe.</p>
   <div id="historyList"></div>
+  <div class="row historyTools"><button class="outline" id="duplicate">Duplicate take</button><button id="compareTakes" class="primary">Compare takes</button></div>
 </dialog>
 <dialog id="removeTake"><h2>Remove this recording?</h2><p id="removeMessage"></p><div class="info"><button id="keepTake" class="outline">Cancel</button><button id="confirmRemove" class="danger">Delete from history</button></div></dialog>
 <dialog id="deleteRecording" aria-labelledby="deleteTitle">
@@ -422,6 +438,79 @@
   <button id="reveal" class="outline"><i data-lucide="folder-open"></i>Open recordings folder</button>
 </dialog>
 <dialog id="busy"><div class="row"><span class="spinner"></span><span id="message"></span><button hidden class="outline" id="cancelExport">Cancel</button></div></dialog>
+<dialog id="countdown" class="tool" aria-label="Recording countdown">
+  <strong>Recording starts in</strong><output id="countNumber" aria-live="polite"></output>
+  <small id="countHint"></small>
+  <div class="info"><button id="countCancel" class="outline">Cancel</button><button id="countSkip" class="primary">Skip countdown</button></div>
+</dialog>
+<dialog id="storage" class="tool" aria-labelledby="storageTitle">
+  <div class="info"><h2 id="storageTitle">Project storage</h2><button class="square" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
+  <p id="storageSummary" role="status"></p>
+  <div class="row" id="storageLegend"></div>
+  <div id="storageList" class="toolList"></div>
+  <small>Recordings include camera tracks, narration and shared sources. Unused takes show only files kept separately. Exports and the caption model are outside project totals.</small>
+</dialog>
+<dialog id="dub" class="tool" aria-labelledby="dubTitle">
+  <h2 id="dubTitle">Rerecord audio</h2>
+  <canvas id="dubCanvas" width="960" height="540"></canvas>
+  <p id="dubHint">Follow the muted preview. Stopping early leaves the rest of this slide quiet. Your video and camera stay in place.</p>
+  <div class="row" id="dubSettings">
+    <label>Microphone<select id="dubInput"></select></label>
+    <label>Countdown<select id="dubCountdown" data-count></select></label>
+    <label id="dubLeadLabel">Previous slide<select id="dubLead"></select></label>
+  </div>
+  <p id="dubStatus" role="status"></p>
+  <div class="info"><button id="dubCancel" class="outline">Cancel</button><button class="primary" id="dubStart">Record narration</button>
+    <button id="dubStop" class="danger" hidden>Stop and use audio</button></div>
+</dialog>
+<dialog id="cleanup" class="tool" aria-labelledby="cleanTitle">
+  <h2 id="cleanTitle">Clean up narration</h2>
+  <label>Apply to<select id="cleanScope"><option value="one">Selected narration clip</option><option value="all">All narration clips</option></select></label>
+  <label class="row"><input type="checkbox" id="reduceNoise" checked>Reduce steady background noise</label>
+  <label class="row"><input type="checkbox" id="normalize" checked>Match loudness across clips</label>
+  <p>Normalization targets −16 LUFS before your volume and fade settings. You can undo the whole batch.</p>
+  <p id="cleanStatus" role="status"></p>
+  <div class="info"><button class="outline" id="cleanCancel">Cancel</button><button class="primary" id="cleanApply">Apply cleanup</button></div>
+</dialog>
+<dialog id="pauses" class="tool" aria-labelledby="pauseTitle">
+  <div class="info"><h2 id="pauseTitle">Find long pauses</h2><button class="square" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
+  <div class="row">
+    <label>Look in<select id="pauseScope"><option value="one">Selected narration</option><option value="all">All narration</option></select></label>
+    <label>Minimum pause<select id="pauseLength"><option value=".5">0.5 s</option><option value="1" selected>1 s</option><option value="2">2 s</option><option value="3">3 s</option></select></label>
+    <label>Threshold<select id="pauseLevel"><option value="0">−48 dB</option><option value="1" selected>−39 dB</option><option value="4">−29 dB</option></select></label>
+  </div>
+  <p>Review the highlighted gaps. Shortening keeps 0.3 seconds per pause and cuts all tracks together, including video. Skip pauses during intentional motion.</p>
+  <div class="row"><label class="row"><input type="checkbox" id="pauseAll">Select all</label><span id="pauseSummary" role="status"></span></div>
+  <div id="pauseList" class="toolList"></div>
+  <div class="info"><button class="outline" data-close>Cancel</button><button class="primary" id="shorten">Shorten selected pauses</button></div>
+</dialog>
+<dialog id="captions" class="tool" aria-labelledby="capTitle">
+  <div class="info"><h2 id="capTitle">Captions</h2><button class="square" id="capClose" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <p>Generate from audible narration on this computer. Review the text and times in seconds. Save a separate SRT file to use alongside your video.</p>
+  <div class="row">
+    <select id="capLanguage" aria-label="Spoken language">
+      <option value="">Detect language</option><option>English</option><option>Tagalog</option><option>Spanish</option><option>French</option><option>German</option><option>Portuguese</option><option>Chinese</option><option>Japanese</option><option>Korean</option><option>Hindi</option><option>Arabic</option>
+    </select>
+    <button id="capGenerate" class="outline">Generate</button>
+    <button id="capAdd" class="outline">Add at playhead</button>
+  </div>
+  <p role="status" id="capStatus"></p>
+  <div id="capList" class="toolList"></div>
+  <div class="info">
+    <button id="capCancel" class="outline">Cancel</button>
+    <div class="row"><button class="outline" id="capExport">Save SRT</button><button class="primary" id="capSave">Apply captions</button></div>
+  </div>
+</dialog>
+<dialog id="compare" class="tool" aria-label="Compare slide takes">
+  <div class="info"><h2>Compare takes</h2><button data-close class="square" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <div class="row comparePair">
+    <section><select id="pickA" aria-label="Take A"></select><canvas id="previewA" width="960" height="540"></canvas>
+      <div class="info"><label class="row"><input type="radio" name="hear" id="hearA" checked>Hear A</label><button id="useA" class="outline">Use A</button></div></section>
+    <section><select id="pickB" aria-label="Take B"></select><canvas id="previewB" width="960" height="540"></canvas>
+      <div class="info"><label class="row"><input type="radio" name="hear" id="hearB">Hear B</label><button id="useB" class="outline">Use B</button></div></section>
+  </div>
+  <div class="row compareActions"><button id="playPair" class="primary">Play together</button><button id="restartPair" class="outline">Restart</button></div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 </body>
 </html>

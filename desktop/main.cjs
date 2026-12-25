@@ -16,6 +16,16 @@ protocol.registerSchemesAsPrivileged([{
 }])
 
 let window, folder, active, sink, rendering
+const {makeMp4,cleanBatch}=require('./media-tools.cjs')
+const {captionModel,modelFile}=require('./caption-model.cjs')
+const {storageReport}=require('./storage.cjs')
+const ffmpeg=app.isPackaged?path.join(process.resourcesPath,'media-tools',process.platform==='win32'?'ffmpeg.exe':'ffmpeg'):require('ffmpeg-static')
+let processing
+async function mediaTask(fn) {
+  if(processing) throw Error('Wait for the current media operation.')
+  processing=new AbortController()
+  try {return await fn(processing.signal)} finally {processing=null}
+}
 const {projects,isProject}=require('./projects.cjs')
 let library,rootFolder,currentProject=null,pendingDeck
 // Keep one immutable source per open large PDF. Send PDF.js only the
@@ -30,7 +40,7 @@ function exposeDeck(deck) {
 let savingSlides=Promise.resolve(),slideWrites=0
 const updater=updates.controller({
   packaged:app.isPackaged,
-  blocked:()=>!!sink || !!rendering || recycling || slideWrites>0,
+  blocked:()=>!!sink || !!rendering || !!processing || recycling || slideWrites>0,
   notify:state=>{
     if(window && !window.isDestroyed()) window.webContents.send('update-status',state)
   }
@@ -78,6 +88,10 @@ async function serve(request) {
   if (url.host !== 'local' || /[\\:\0]/.test(file) || file.split('/').includes('..')) return missing()
   if (/^(ui|shared|vendor)\//.test(file)) {
     return net.fetch(pathToFileURL(path.join(root, file)).href)
+  }
+  if(file.startsWith('models/whisper-tiny/')) {
+    const model=modelFile(app.getPath('userData'),file.slice('models/whisper-tiny/'.length))
+    return model?net.fetch(pathToFileURL(model).href):missing()
   }
   if (file.startsWith('slide-media/')) {
     const [,deck,name,...extra]=file.split('/')
@@ -188,6 +202,43 @@ const actions = {
     return true
   },
   async projects() {await savingSlides;return library.list()},
+  async storage() {
+    await savingSlides
+    const {items}=await library.list()
+    const reports=[]
+    for(const {name,id} of items) {
+      const report=await storageReport(library.workspace(id))
+      reports.push({name,id,...report})
+    }
+    const loose=await storageReport(rootFolder)
+    if(loose.total) reports.push({name:'Earlier recordings',id:null,...loose})
+    return reports.sort((a,b)=>b.total-a.total)
+  },
+  captionReady() {return captionModel(app.getPath('userData'),false)},
+  installCaptions() {return mediaTask(signal=>captionModel(app.getPath('userData'),true,signal))},
+  async saveCaptions(id,text) {
+    if(sink || !active || active.id!==id || typeof text!=='string' || text.length>10000000) throw Error('Open the recording first.')
+    const {filePath}=await dialog.showSaveDialog(window,{title:'Save subtitles',defaultPath:'Captions.srt',filters:[{name:'SubRip subtitles',extensions:['srt']}]})
+    if(!filePath) return false
+    if(path.extname(filePath).toLowerCase()!=='.srt') throw Error('Keep the .srt extension.')
+    await fs.writeFile(filePath,text,'utf8')
+    return true
+  },
+  cancelProcessing() {
+    if(sink?.mp4) sink.cancelled=true
+    processing?.abort()
+  },
+  async cleanVoice(id,clips) {
+    if(sink || !active || active.id!==id) throw Error('Open the recording first.')
+    return mediaTask(signal=>cleanBatch(ffmpeg,videoPath(id),assets(id),clips,signal,
+      (current,total)=>window.webContents.send('cleanup-progress',current,total)))
+  },
+  async beginVoice(id) {
+    if(sink || !active || active.id!==id) throw Error('Open the recording first.')
+    await fs.mkdir(assets(id),{recursive:true})
+    await openSink(path.join(assets(id),randomUUID()+'.webm'))
+    sink.voice=true
+  },
   async projectFolder(id) {
     if(!id) return shell.openPath(path.join(rootFolder,'Projects'))
     return shell.openPath(library.workspace(id))
@@ -258,9 +309,9 @@ const actions = {
     await savingSlides
     const settings=id?await library.settings(id):null
     let embedded,warning
-    if(id && pageCount && !settings?.embeddedVideos) {
+    if(id && pageCount && (!settings?.embeddedVideos || settings.stepGroups===undefined)) {
       try {
-        embedded=await library.videos(id,pageCount)
+        embedded=await library.videos(id,pageCount,!!settings?.embeddedVideos)
         if(embedded?.skipped) warning='Some PowerPoint videos are linked or unsupported. Use Add media to place a local MP4 or WebM.'
       } catch {
         warning='The slides opened, but the embedded videos could not be read. Check the saved PowerPoint copy and available disk space.'
@@ -346,14 +397,15 @@ const actions = {
       sink.camera = await fs.open(path.join(assets(id),'camera.webm'),'wx')
     } catch (err) { await abort(); throw err }
   },
-  async slide(number, data) {
+  async slide(number, data, animationFrame=false) {
     if (!sink?.take || !Number.isInteger(number) || number<1 || number>500 || !(data instanceof Uint8Array)) throw Error('Invalid slide.')
     const {id,uid,append}=sink.take
-    const base=append?uid+'-'+number:uid||'slide-'+number
+    const base=animationFrame?randomUUID():append?uid+'-'+number:uid||'slide-'+number
     const file=path.join(assets(id),base+'.png')
     const created=sink.createdFiles
     await fs.writeFile(file,data,{flag:'wx'})
     created?.push(file)
+    return base+'.png'
   },
   async importMedia(id,videoOnly) {
     if (!active || active.id !== id || sink) throw Error('Open a recording to add media.')
@@ -392,9 +444,19 @@ const actions = {
     const { file, temp, handle, take, audioOnly } = sink
     await sink.camera?.close()
     await handle.close()
-    if (!take && !audioOnly && copyOriginal && !active.cuts.length) await fs.copyFile(videoPath(active.id), temp)
-    await fs.rename(temp, file)
+    if(sink.mp4 && copyOriginal && !active.cuts.length) {
+      // Transcode from the original in place without copying the entire source.
+      await fs.unlink(temp)
+    } else if (!take && !audioOnly && copyOriginal && !active.cuts.length) await fs.copyFile(videoPath(active.id), temp)
+    if(sink.mp4) {
+      if(sink.cancelled) throw Error('Export cancelled.')
+      const source=copyOriginal && !active.cuts.length?videoPath(active.id):temp
+      await mediaTask(signal=>makeMp4(ffmpeg,source,file,duration,signal))
+      await fs.unlink(temp).catch(()=>{})
+    } else await fs.rename(temp, file)
+    const voice=sink.voice
     sink = null
+    if(voice) return path.basename(file)
     if(audioOnly) return file
     if(take?.uid) return {uid:take.uid, created:take.created, duration, layers, markers}
     if (take) {
@@ -403,12 +465,14 @@ const actions = {
       await saveProject(active)
       return active
     }
-    let sidecar = file.slice(0, -5) + '.markers.json'
+    if(!markers) return {video:path.basename(file)}
+    const base=file.slice(0,-path.extname(file).length)
+    let sidecar = base + '.markers.json'
     const content = JSON.stringify({ duration, markers }, null, 2)
     try { await fs.writeFile(sidecar, content, { flag: 'wx' }) }
     catch (error) {
       if (error.code !== 'EEXIST') throw error
-      sidecar = file.slice(0, -5) + '-' + Date.now() + '.markers.json'
+      sidecar = base + '-' + Date.now() + '.markers.json'
       await fs.writeFile(sidecar, content, { flag: 'wx' })
     }
     return { video: path.basename(file), markers: path.basename(sidecar) }
@@ -436,18 +500,20 @@ const actions = {
     sink.audioOnly=true
     return true
   },
-  async beginExport() {
+  async beginExport(format='webm') {
     if (!active) throw Error('Open a recording first.')
+    if(!['webm','mp4'].includes(format)) throw Error('Unknown video format.')
     const { filePath } = await dialog.showSaveDialog(window, {
-      title: 'Export WebM video', defaultPath: path.join(app.getPath('videos'), 'Presentation.webm'),
-      filters: [{ name: 'WebM video', extensions: ['webm'] }]
+      title: 'Export video', defaultPath: path.join(app.getPath('videos'), 'Presentation.'+format),
+      filters: [{ name: format.toUpperCase()+' video', extensions: [format] }]
     })
     if (!filePath) return false
-    if (path.extname(filePath).toLowerCase() !== '.webm') throw Error('Choose a .webm filename.')
+    if (path.extname(filePath).toLowerCase() !== '.'+format) throw Error('Choose a .'+format+' filename.')
     if (/^(?:take-|project-|projects[\\/])/i.test(path.relative(rootFolder,filePath))) {
       throw Error('Use a different name to protect the original recording.')
     }
     await openSink(filePath)
+    sink.mp4=format==='mp4'
     return true
   },
   async reveal() { await shell.openPath(folder) }
@@ -489,6 +555,7 @@ app.whenReady().then(async () => {
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.on('close', event => {
     rendering?.abort()
+    if(!sink) processing?.abort()
     if(!sink && slideWrites) {
       event.preventDefault()
       savingSlides.then(()=>{if(!window.isDestroyed()) window.close()})

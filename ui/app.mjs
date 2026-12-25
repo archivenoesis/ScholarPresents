@@ -11,6 +11,8 @@ import { configureLeadIn, playLeadIn } from './lead-in.mjs'
 import { animationControls } from './animations.mjs'
 
 import './updates.mjs'
+import './storage.mjs'
+import { countdown } from './countdown.mjs'
 import { setupHome } from './projects.mjs'
 import './audio-recorder.mjs'
 
@@ -41,6 +43,7 @@ quality.onchange=async()=>{
     if(image) slide=image
     localStorage.recordHeight=quality.value
     resizeCanvas()
+    if(image && deck.groups) display(index,image,await media.prepare(index))
     lastPainted=null
     paint()
   } catch(error) {quality.value=old;problem(error)}
@@ -197,14 +200,20 @@ async function load(file, sample = false, switchProject) {
   let first
   try {
     if(current) first = await current.slide(1,canvas.width)
-    if(switchProject) await switchProject(current?.count||0)
+    if(switchProject) {
+      const groups=await switchProject(current?.count||0)
+      if(groups && current) {
+        current.groupSteps(groups)
+        first=await current.slide(1,canvas.width)
+      }
+    }
   } catch (error) { await current?.close(); throw error }
   focusMode(false)
   pageRequest++
   thumbObserver?.disconnect()
   deck?.close()
   deck = current
-  configureAnimations(file.powerPoint?file.notesKey:null,deck?.count)
+  configureAnimations(file.powerPoint?file.notesKey:null,deck)
   document.body.classList.toggle('blank',!deck)
   if(!deck) {
     requested=index=1
@@ -276,6 +285,7 @@ $('focus').onclick = () => focusMode(!document.body.classList.contains('focus'))
 function controls() {
   const live = !!recording, paused = recording?.paused
   $('leadSeconds').disabled=live
+  $('countChoice').hidden=live
   $('animations').disabled=live
   $('open').disabled = $('library').disabled = live
   $('home').disabled=live || !!retake
@@ -315,6 +325,7 @@ $('record').onclick = () => {
   return during('Starting recorder…', async () => {
     await devicesReady()
     await media.rewind()
+    if(!await countdown(retake && retake.clip?.start!==0 && +$('leadSeconds').value)) return
     if(retake && !await playLeadIn(retake)) return
     const take = new Recording(canvas, await audioTrack(), async error => {
       if (recording !== take) return
@@ -323,7 +334,8 @@ $('record').onclick = () => {
       await take.cancel()
       controls()
       problem(error)
-    },Number($('cameraQuality').value),media.items,media.playback)
+    },Number($('cameraQuality').value),media.items,media.playback,media.source)
+    if(deck?.groups) take.layers.groupedSlides=true
     paint()
     await take.start(deck?.name||retake.take.name,retake?.clip?.slide || index,retake?.image || slide,deck?.notesKey||retake?.take.notesKey,retake?.take.id,retake?.append)
     recording = take

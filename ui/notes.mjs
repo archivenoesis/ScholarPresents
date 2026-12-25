@@ -1,4 +1,4 @@
-import { $, notify } from './common.mjs'
+import { $, notify, label } from './common.mjs'
 import { getNote, setNote } from './project-state.mjs'
 
 // This panel is a sibling of the preview. Its contents never enter a video
@@ -6,6 +6,41 @@ import { getNote, setNote } from './project-state.mjs'
 const host=$('notes'),button=$('notesButton'),panel=$('notePanel'),field=$('scriptText')
 let pinned=false, timer, noteKey
 const rail=$('scriptRail'),body=$('scriptBody')
+const scrollButton=$('scrollScript'),speed=$('scriptSpeed')
+let scrollFrame,lastTime,remainder=0
+speed.value=localStorage.scriptSpeed||25
+speed.oninput=()=>{
+  $('speedValue').value=speed.value
+  speed.title=speed.value+' pixels per second'
+  speed.setAttribute('aria-valuetext',speed.title)
+  localStorage.scriptSpeed=speed.value
+}
+speed.oninput()
+function scrolling(active) {
+  cancelAnimationFrame(scrollFrame)
+  scrollButton.setAttribute('aria-pressed',String(active))
+  scrollButton.title=active?'Pause scrolling':'Auto-scroll script'
+  label('scrollScript',active?'Pause':'Play')
+  if(active) {
+    lastTime=performance.now()
+    scrollFrame=requestAnimationFrame(step)
+  }
+}
+function step(now) {
+  const elapsed=Math.max(0,Math.min(.1,(now-lastTime)/1000))
+  lastTime=now
+  if(!field.getClientRects().length) return scrolling(false)
+  if($('status').hidden || $('status').textContent!=='Paused') {
+    remainder+=elapsed*Number(speed.value)
+    const pixels=Math.floor(remainder)
+    remainder-=pixels
+    if(pixels) field.scrollTop+=pixels
+  }
+  scrollFrame=requestAnimationFrame(step)
+}
+$('prompter').onpointerdown=()=>{if(!panel.hidden) pin()}
+scrollButton.onclick=()=>scrolling(scrollButton.getAttribute('aria-pressed')!=='true')
+$('scriptTop').onclick=()=>{field.scrollTop=0;remainder=0}
 let size=Number(localStorage.scriptFont)||17
 const expanded={studio:localStorage.scriptOpen==='true',editor:false}
 function textSize(next) {
@@ -84,7 +119,7 @@ $('resetNote').onclick=()=>{
 }
 function moveScript(container) {
   const scroll=field.scrollTop
-  container.children[0].after(field)
+  container.children[0].after(field,$('prompter'))
   field.scrollTop=scroll
 }
 function show() {

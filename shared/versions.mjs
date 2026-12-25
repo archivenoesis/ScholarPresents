@@ -3,8 +3,24 @@ import { key, endOf, duration, ripple, sourceTime, newEdit } from './timeline.mj
 export const slotOf=clip=>clip.slot || clip.id
 export const sourceOf=(take,clip)=>take.versions?.[slotOf(clip)]?.items.find(v=>v.uid===clip.version)
 export const layerData=(take,clip)=>clip.version ? sourceOf(take,clip)?.layers ?? take.versions?.[clip.version]?.layers : take.layers
-export const slideFile=c=>c.version?c.version+(c.session?'-'+c.slide:'')+'.png':'slide-'+c.slide+'.png'
+export const slideFile=c=>c.version?c.version+(c.session?'-'+(c.sourceSlide??c.slide):'')+'.png':'slide-'+(c.sourceSlide??c.slide)+'.png'
 export const isVoice=c=>!c.file || c.narration
+export const activeTake=clip=>clip.variant || clip.version || 'original'
+
+// A saved duplicate owns an independent set of edits. Its immutable camera
+// and narration files can be shared with the source take.
+export function duplicateTake(edit,clip,group) {
+  const uid=key(),snapshot=structuredClone(clip)
+  delete snapshot.variant
+  const item={uid,created:new Date().toISOString(),saved:true,number:++group.counter,
+    snapshot,duration:clip.length,audio:structuredClone(originalOf(edit,clip).audio)}
+  group.items.push(item)
+  return item
+}
+export function neededByCopy(group,uid) {
+  return uid!=='original' && group.items.some(item=>item.snapshot &&
+    (item.snapshot.version===uid || item.audio.some(c=>c.version===uid)))
+}
 
 // The original may be a trimmed part of a visit. Preserve its exact narration
 // offsets, gaps and levels separately from the normal undo stack.
@@ -45,9 +61,12 @@ export function useVersion(edit,clip,item,append=false) {
   const slot=append?id:slotOf(clip)
   const original=item.uid==='original'
   const replacement={...clip,id,slot,start:from,version:original?null:item.uid,offset:item.offset||0,length:item.duration}
+  delete replacement.variant
   if(item.jumps) replacement.jumps=item.jumps
   else delete replacement.jumps
-  if(!original) {delete replacement.camera;delete replacement.cameraShape;delete replacement.hideCamera}
+  if(!original) {
+    for(const prop of ['camera','cameraShape','cameraFit','hideCamera','borderWidth','borderColor']) delete replacement[prop]
+  }
   if(item.session) replacement.session=true
   else delete replacement.session
   const media=original || item.session?item.media:item.layers?.media?.[clip.slide]
@@ -57,6 +76,10 @@ export function useVersion(edit,clip,item,append=false) {
   } else {
     delete replacement.media
     delete replacement.mediaStart
+  }
+  if(item.snapshot) {
+    for(const prop of Object.keys(replacement)) delete replacement[prop]
+    Object.assign(replacement,structuredClone(item.snapshot),{id,slot,start:from,variant:item.uid})
   }
   const preserved=[...edit.overlays,...edit.audio.filter(c=>!isVoice(c))]
   edit.overlays=[]
@@ -73,7 +96,7 @@ export function useVersion(edit,clip,item,append=false) {
     if(c.type) edit.overlays.push(c)
     else edit.audio.push(c)
   }
-  const audio=original?item.audio:[{slot,offset:item.offset||0,start:0,length:item.duration,limit:item.limit||item.duration,gain:1,fade:0,
+  const audio=original || item.snapshot?item.audio:[{slot,offset:item.offset||0,start:0,length:item.duration,limit:item.limit||item.duration,gain:1,fade:0,
     file:item.uid+'.webm',version:item.uid,narration:true}]
   for(const part of audio) edit.audio.push({...part,id:key(),start:from+part.start})
   edit.audio.sort((a,b)=>a.start-b.start)
@@ -81,6 +104,6 @@ export function useVersion(edit,clip,item,append=false) {
 }
 
 export function references(edit,slot,uid) {
-  return edit.video.some(c=>slotOf(c)===slot && (c.version||'original')===uid)
+  return edit.video.some(c=>slotOf(c)===slot && (activeTake(c)===uid || (c.version||'original')===uid))
     || (uid!=='original' && edit.audio.some(c=>c.version===uid && (!c.slot || c.slot===slot)))
 }

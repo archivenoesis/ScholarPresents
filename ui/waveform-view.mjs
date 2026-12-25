@@ -3,6 +3,9 @@ import { assetUrl, endOf } from '/shared/timeline.mjs'
 // One decode per source for all of its trims, visits and undo steps.
 export class Waveforms {
   cache=new Map()
+  levels(id,c) {
+    return this.cache.get(c.file?assetUrl(id,c.file):'studio://local/video/'+id)
+  }
   clips=[]
   constructor(scroll) {
     this.scroll=scroll

@@ -1,5 +1,9 @@
 #quality,#exportQuality,#exportMode{width:auto;max-width:145px;margin:0;font-size:12px;background:white;padding:8px}
 #exportMode,#exportQuality{border:1px solid var(--edge);border-radius:8px;height:39px}
+#markerOption{display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer}
+#exportMarkers{accent-color:var(--purple);margin:0}
+@media(max-width:1340px){header:has(#export:not([hidden])) nav{position:static;transform:none}}
+@media(max-width:1090px){header:has(#export:not([hidden])){padding:0 10px}#exportQuality,#exportMode{padding-inline:4px}}
 @media(max-width:1090px){
   header:has(#export:not([hidden])) button{padding:0 8px}
   header:has(#export:not([hidden])) .row{gap:5px}

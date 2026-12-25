@@ -1,11 +1,13 @@
 import { slideFile } from '/shared/versions.mjs'
-import { cameraOutline } from '/shared/model.mjs'
+import { visibleItems } from '/shared/slide-steps.mjs'
+import { cameraOutline, strokeCamera } from '/shared/model.mjs'
+import { fillHeight } from '/shared/camera-fit.mjs'
 import { overlayBox, sourceTime, fadeAt, mediaAt } from '/shared/timeline.mjs'
 
 // A render plan contains only visible media. Both the preview and export worker
 // use the same source coordinates, crop, opacity, fades and transition timing.
 function addSlideItems(items,clip,time,prefix,playback,still=false) {
-  for(const item of clip.media||[]) {
+  for(const item of visibleItems(clip.media,time-(clip.mediaStart||0))) {
     const image=item.type==='image'
     const cue=image?{time:0,still:true}:mediaAt(item,clip,time,playback)
     items.push({slot:prefix+item.file,file:item.file,image,time:cue.time,still:still || cue.still})
@@ -36,18 +38,20 @@ function draw(c,source,x,y,w,h) {
   else c.drawImage(source,x,y,w,h)
 }
 
-function drawItems(ctx,clip,images,prefix) {
+function drawItems(ctx,clip,images,prefix,time) {
   const {width,height}=ctx.canvas
-  for(const item of clip.media||[]) {
+  for(const item of visibleItems(clip.media,time-(clip.mediaStart||0))) {
     const b=overlayBox(item)
+    ctx.globalAlpha=item.alpha??1
     draw(ctx,images[prefix+item.file],b.x*width,b.y*height,b.width*width,b.height*height)
+    ctx.globalAlpha=1
   }
 }
 
 // Only transitions need fully assembled pages. Reuse the two surfaces so
 // transparent images dissolve with their slide as one picture.
 const pages=new Map()
-function page(ctx,clip,base,images,prefix) {
+function page(ctx,clip,base,images,prefix,time) {
   if(!clip.media?.length) return base
   const {width,height}=ctx.canvas
   let buffer=pages.get(prefix)
@@ -57,14 +61,14 @@ function page(ctx,clip,base,images,prefix) {
   }
   const layer=buffer.getContext('2d',{alpha:false})
   draw(layer,base,0,0,width,height)
-  drawItems(layer,clip,images,prefix)
+  drawItems(layer,clip,images,prefix,time)
   return buffer
 }
 
 export function compose(c,s,images) {
   const {width:w,height:h}=c.canvas
   const changing=images.next && s.mix>0
-  const base=changing?page(c,s.clip,images.base,images,'page-'):images.base
+  const base=changing?page(c,s.clip,images.base,images,'page-',s.source):images.base
   c.fillStyle='#12121e'
   c.fillRect(0,0,w,h)
   if (s.clip.file) {
@@ -73,9 +77,9 @@ export function compose(c,s,images) {
     draw(c,base,(w-width)/2,(h-height)/2,width,height)
     c.globalAlpha=1
   } else draw(c,base,0,0,w,h)
-  if (!changing && s.clip.media) drawItems(c,s.clip,images,'page-')
+  if (!changing && s.clip.media) drawItems(c,s.clip,images,'page-',s.source)
   if (changing) {
-    const incoming=page(c,s.next,images.next,images,'incoming-')
+    const incoming=page(c,s.next,images.next,images,'incoming-',s.next.offset)
     const x=s.mix*s.mix*(3-2*s.mix)
     c.save()
     if (s.effect==='wipe') {
@@ -101,8 +105,9 @@ export function compose(c,s,images) {
     if (box.mirror) c.scale(-1,1)
     cameraOutline(c,box.shape,width,height,w)
     c.clip()
-    draw(c,images.camera,-height*2/3,-height/2,height*4/3,height)
-    c.strokeStyle='white';c.lineWidth=7*w/1280;c.stroke()
+    const dh=fillHeight(width,height,box.pictureRatio)
+    draw(c,images.camera,-dh*2/3,-dh/2,dh*4/3,dh)
+    strokeCamera(c,box)
     c.restore()
   }
   for (const layer of s.layers) {

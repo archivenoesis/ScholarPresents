@@ -83,11 +83,13 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           gh release create "$tag" "${files[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
             --target "$BUILT_SHA" --latest="$latest" --title "ScholarPresents $version for $os" \
-            --notes "Choose Rerecord slide or Record more and set Preview before recording to 3, 5 or 10 seconds. Playback follows the edited video and audio. Recording begins automatically afterwards. Skip or cancel at any time.
+            --notes "Record a new voice track for one slide while keeping the video and camera timing. Clean up narration, match loudness and review long pauses before shortening them. Duplicate a take and compare two versions side by side.
 
-          To review a video file you insert or append, turn on Preview added videos in the video inspector.
+          Studio adds a recording countdown, adjustable script scrolling, camera border color and weight, and automatic portrait phone cropping. Supported PowerPoint animation steps stay inside their original slide.
 
-          In PowerPoint projects, select Animations and choose Prepare animations. This step requires Windows and desktop Microsoft PowerPoint in addition to LibreOffice for import. Prepared animations play automatically during recording and in focus mode. Slide changes stay manual. Interactive effects and slide transitions may differ, and animated backgrounds are muted.
+          Export MP4 or WebM with optional marker files. Create editable captions locally after a one-time speech model download and save them as SRT. Check project storage from Home.
+
+          Back up your project folder before opening it in this version. Keep using 0.6.0 or later to preserve the new edits.
 
           $note
 

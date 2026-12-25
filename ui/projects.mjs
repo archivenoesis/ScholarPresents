@@ -59,12 +59,14 @@ export function setupHome(load,hideMedia) {
       }
       shutDown()
       const {settings,embedded,warning}=await studio.selectProject(id,pageCount)
-      selectState(id,settings,embedded)
+      const groups=selectState(id,settings,embedded)
       const slides=Object.keys(embedded?.media||{})
       message=warning || (slides.length===1?'Embedded video ready on slide '+slides[0]+'. Press Play on the video.':
         slides.length?'Embedded videos ready on '+slides.length+' slides. Press Play on a video.':'')
       clearEditor()
       document.body.dataset.project=id||''
+      if(groups) message=groups.length+' slides · Timed animation steps stay inside each slide.'
+      return groups
     })
     if(message) notify(message)
   }

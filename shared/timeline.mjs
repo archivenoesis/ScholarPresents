@@ -1,5 +1,7 @@
 import { layerData, isVoice } from './versions.mjs'
-import { clamp, cameraBox, keptRanges, shapeOf } from './model.mjs'
+import { groupRecordedSteps } from './slide-steps.mjs'
+import { pictureRatio } from './camera-fit.mjs'
+import { clamp, cameraBox, cameraBorder, keptRanges, shapeOf } from './model.mjs'
 
 export const key = () => crypto.randomUUID()
 export const endOf = clip => clip.start + clip.length
@@ -43,7 +45,7 @@ export function sourceSpans(clip) {
 }
 
 // All media times refer to the immutable original source, including split clips.
-export function newEdit(take, cuts = take.cuts) {
+export function newEdit(take, cuts = take.cuts, groups) {
   const video = [], audio = []
   for (const range of keptRanges(cuts,take.duration).ranges) {
     const { start, end, offset } = range
@@ -58,7 +60,34 @@ export function newEdit(take, cuts = take.cuts) {
       }
     })
   }
-  return {video,audio,overlays:[],camera:null,hideCamera:false,mute:false,volume:1,transition:'none',seconds:.4}
+  const edit={video,audio,overlays:[],camera:null,hideCamera:false,mute:false,volume:1,transition:'none',seconds:.4}
+  return prepareSlideTracks(edit,take,groups)
+}
+
+// Split references to the original audio, never the recording itself. Run
+// once per snapshot so an intentional merge survives undo and reopening.
+export function prepareSlideTracks(edit,take,groups) {
+  groupRecordedSteps(edit,groups,take)
+  if(edit.slideAudio) return edit
+  const edges=visitMarkers(edit).map(m=>m.time)
+  edit.audio=edit.audio.flatMap(c=>{
+    // Retakes and appended sessions already have their own clips. Leave
+    // imported audio and existing fades spanning a slide change intact.
+    if(c.file || c.fade || c.jumps) return [c]
+    const parts=[]
+    let start=c.start
+    for(const edge of edges) {
+      if(edge<=start+.00001) continue
+      if(edge>=endOf(c)-.00001) break
+      parts.push({...c,id:parts.length?key():c.id,start,offset:c.offset+(start-c.start),length:edge-start})
+      start=edge
+    }
+    if(!parts.length) return [c]
+    parts.push({...c,id:key(),start,offset:c.offset+(start-c.start),length:endOf(c)-start})
+    return parts
+  })
+  edit.slideAudio=true
+  return edit
 }
 
 export function visitMarkers(edit) {
@@ -140,6 +169,17 @@ function splitAll(list,t) {
 export function ripple(edit, from, to, insert = null) {
   const change = (insert?.length || 0) - (to-from)
   if (duration(edit)+change < .1) throw Error('Keep at least 0.1 seconds of video.')
+  if(edit.captions) {
+    edit.captions=edit.captions.flatMap(c=>{
+      if(c.end<=from) return [c]
+      if(c.start>=to) return [{...c,start:c.start+change,end:c.end+change}]
+      if(!insert && c.start<from && c.end>to) return [{...c,end:c.end+change}]
+      const parts=[]
+      if(c.start<from) parts.push({...c,end:from})
+      if(c.end>to) parts.push({...c,start:to+change,end:c.end+change})
+      return parts
+    }).filter(c=>c.end-c.start>=.001)
+  }
   for (const track of ['video','audio','overlays']) {
     const keep = splitAll(splitAll(edit[track],from),to)
       .filter(c => c.start<from-.00001 || c.start>=to-.00001)
@@ -177,7 +217,11 @@ export function cameraAt(take, edit, clip, time) {
   if (!original.visible) return null
   const pose = clip.camera ?? edit.camera ?? original
   const shape=clip.cameraShape ?? edit.cameraShape ?? shapeOf(pose)
-  return { ...cameraBox(pose,shape),shape,circle:shape==='circle',mirror:pose.mirror }
+  const border=cameraBorder(clip.borderWidth??edit.borderWidth??original.borderWidth,
+    clip.borderColor??edit.borderColor??original.borderColor)
+  const fit=clip.cameraFit??edit.cameraFit
+  return { ...cameraBox(pose,shape),shape,circle:shape==='circle',mirror:pose.mirror,...border,
+    pictureRatio:pictureRatio(fit,original.pictureRatio,original.nativeRatio) }
 }
 
 export function fadeAt(clip,t) {

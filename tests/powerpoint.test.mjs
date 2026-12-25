@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {zipSync,strToU8} from 'fflate'
+import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
 import {extractVideos} from '../desktop/powerpoint.cjs'
 
 const namespaces='xmlns:p="urn:p" xmlns:a="urn:a" xmlns:p14="urn:p14" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
@@ -55,4 +55,27 @@ test('PPTX never follows external movie links or guesses mismatched slide number
   assert.deepEqual(await extractVideos(file,mediaDir,2),{media:{},skipped:1})
   await assert.rejects(extractVideos(file,mediaDir,1),/Slide order/)
   await assert.rejects(fs.access(mediaDir))
+})
+
+test('only explicitly timed step pages with matching ordered sections are grouped',async t=>{
+  const {file,mediaDir}=await fixture(t)
+  const parts=unzipSync(await fs.readFile(file))
+  const links=strFromU8(parts['ppt/_rels/presentation.xml.rels'])
+  const timing='<p:transition advTm="1200" p14:dur="250"/>'
+  parts['ppt/slides/slide1.xml']=strToU8('<p:sld '+namespaces+'>'+timing+'</p:sld>')
+  async function inspect(first,second,ids,timed=true) {
+    parts['ppt/slides/slide8.xml']=strToU8('<p:sld '+namespaces+'>'+(timed?timing:'')+'</p:sld>')
+    parts['ppt/_rels/presentation.xml.rels']=strToU8(links.replace('"first"','"'+first+'"').replace('"movie"','"'+second+'"'))
+    parts['ppt/presentation.xml']=strToU8(`<p:presentation ${namespaces}>
+      <p:sldIdLst><p:sldId id="1" r:id="${first}"/><p:sldId id="2" r:id="${second}"/></p:sldIdLst>
+      <p:sldSz cx="400" cy="300"/><p14:sectionLst><p14:section><p14:sldIdLst>
+        ${ids.map(id=>'<p14:sldId id="'+id+'"/>').join('')}
+      </p14:sldIdLst></p14:section></p14:sectionLst></p:presentation>`)
+    await fs.writeFile(file,zipSync(parts))
+    return (await extractVideos(file,mediaDir,2,true)).groups
+  }
+  assert.deepEqual(await inspect('rIdWBStep1','rIdWBStep2',[1,2]),[[{page:1,at:0,fade:0},{page:2,at:1.2,fade:.25}]])
+  assert.equal(await inspect('first','movie',[1,2]),undefined)
+  assert.equal(await inspect('rIdWBStep1','rIdWBStep2',[2,1]),undefined)
+  assert.equal(await inspect('rIdWBStep1','rIdWBStep2',[1,2],false),undefined)
 })

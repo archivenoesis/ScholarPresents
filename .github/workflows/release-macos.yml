@@ -12,7 +12,7 @@ on:
         description: Mac host for the universal installer
         type: choice
         options: [macos-latest, macos-26-intel, macos-15-intel]
-        default: macos-latest
+        default: macos-26-intel
 
 permissions:
   contents: write
@@ -22,5 +22,5 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       platform: macos
-      runner: ${{ inputs.runner || 'macos-latest' }}
+      runner: ${{ inputs.runner || 'macos-26-intel' }}
       tag: ${{ github.event_name == 'push' && github.ref_name || inputs.tag_name || '' }}

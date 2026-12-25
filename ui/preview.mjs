@@ -91,7 +91,7 @@ export class Preview {
     const offset=clip.offset-clip.start
     const cut=node.timelineOffset==null || Math.abs(node.timelineOffset-offset)>.00001
     node.timelineOffset=offset
-    const volume=Math.min(1,clip.volume*fadeAt(clip,time))
+    const volume=this.silent?0:Math.min(1,clip.volume*fadeAt(clip,time))
     if(node.volume!==volume) node.volume=volume
     // Seeking flushes decoded audio. Only reposition for an edit or an
     // explicit transport change, never to chase an animation frame.

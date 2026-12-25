@@ -13,8 +13,8 @@ export function configureLeadIn({clip}) {
 
 // Use an independent player so cancelling preserves the editor playhead.
 // Release every audio source before the caller opens the recording sink.
-export async function playLeadIn({take,edit,clip}) {
-  const range=leadInRange(edit,clip,Number(choice.value))
+export async function playLeadIn({take,edit,clip,seconds=Number(choice.value)}) {
+  const range=leadInRange(edit,clip,seconds)
   if(!range) return true
   const dialog=$('leadPreview'),canvas=$('leadCanvas')
   const {start,end}=range

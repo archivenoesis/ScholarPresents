@@ -4,18 +4,23 @@ import { getAnimations,saveAnimations,flushState } from './project-state.mjs'
 export function animationControls(media,currentSlide,refresh) {
   const button=$('animations'),dialog=$('motionDialog'),action=$('motionAction')
   const status=$('motionStatus'),preview=$('motionPreview')
-  let id,count,state,preparing=false
+  let id,count,state,stepDeck,preparing=false
 
   function apply() {
     button.setAttribute('aria-pressed',String(!!state?.enabled))
-    media.setAnimations(state?.enabled?state.files:null)
+    media.setAnimations(state?.enabled?state.files:null,state?.enabled?stepDeck:null)
   }
   function options() {
     const pages=Object.keys(state?.files||{})
     action.hidden=!state && !studio.windows
     action.disabled=false
-    preview.hidden=!state?.enabled || !state.files[currentSlide()]
+    preview.hidden=!state?.enabled || !(stepDeck?stepDeck.groups[currentSlide()-1]?.length>1:state.files[currentSlide()])
+    $('motionDetails').hidden=!!stepDeck
     action.textContent=state?(state.enabled?'Turn off':'Turn on'):'Prepare animations'
+    if(stepDeck) {
+      status.textContent=(state.enabled?'On':'Off')+' · '+count+' slides. Each slide keeps its timed steps together. Turning animations off shows the completed slide.'
+      return
+    }
     status.textContent=state
       ? (state.enabled?'On':'Off')+' · Prepared for '+pages.length+(pages.length===1?' slide.':' slides.')+' Saved in this project.'
       : studio.windows?'Only use a deck you trust. Microsoft PowerPoint will open a copy with macros disabled and save animated slides locally. This can take a few minutes.'
@@ -70,10 +75,12 @@ export function animationControls(media,currentSlide,refresh) {
       $('motionClose').disabled=preview.disabled=false
     }
   }
-  return (project,pages)=>{
+  return (project,deck)=>{
     id=project
-    count=pages
+    count=deck?.count
+    stepDeck=deck?.groups?deck:null
     state=getAnimations(id)
+    if(stepDeck) state={enabled:state?.enabled??true,files:{}}
     button.hidden=!id
     apply()
   }

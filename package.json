@@ -1,6 +1,6 @@
 {
   "name": "scholarpresents",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Record narrated slides and edit presentation videos locally.",
   "homepage": "https://archivenoesis.github.io/ScholarPresents/",
   "main": "desktop/main.cjs",
@@ -8,7 +8,7 @@
     "prepare:app": "node tools/prepare.cjs",
     "start": "npm run prepare:app && electron .",
     "test": "node --test tests/*.test.mjs",
-    "test:app": "npm run prepare:app && node tests/studio.cjs && node tests/production.cjs && node tests/slide-media.cjs && node tests/projects.cjs && node tests/phone.cjs",
+    "test:app": "npm run prepare:app && node tests/studio.cjs && node tests/production.cjs && node tests/slide-media.cjs && node tests/slide-steps.cjs && node tests/projects.cjs && node tests/phone.cjs && node tests/workshop.cjs",
     "build": "npm run prepare:app && electron-builder --win nsis --x64 --publish never"
   },
   "author": "ScholarPresents contributors",
@@ -17,6 +17,13 @@
   "build": {
     "appId": "app.scholarpresents.studio",
     "productName": "ScholarPresents",
+    "extraResources": [
+      {
+        "from": "node_modules/ffmpeg-static",
+        "to": "media-tools",
+        "filter": ["ffmpeg*", "LICENSE"]
+      }
+    ],
     "publish": {
       "provider": "github",
       "owner": "archivenoesis",
@@ -58,11 +65,13 @@
   },
   "devDependencies": {
     "@fontsource-variable/inter": "5.3.2",
+    "@huggingface/transformers": "3.8.1",
     "@napi-rs/canvas": "1.2.1",
     "dompurify": "^3.5.2",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "fflate": "0.8.4",
+    "ffmpeg-static": "5.3.0",
     "html2canvas": "^1.4.1",
     "lucide": "1.94.0",
     "mediabunny": "1.66.8",

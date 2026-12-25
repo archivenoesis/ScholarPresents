@@ -117,6 +117,8 @@ async function run() {
     assert.deepEqual(project.markers.map(m=>m.slide),[1,2,1,3])
     assert(!JSON.stringify(project).includes('PRIVATE SPEAKER CUE'))
     assert.equal(project.markers[0].time,0)
+    assert.equal(await page.locator('#audioLane .clip').count(),project.markers.length)
+    assert.equal(await page.textContent('#visits'),'3')
     assert(Math.abs(elapsed - project.duration - 1.3)<.65,'paused time was not excluded')
     // Slow the generated narration independently of the display. Chasing
     // wall time with currentTime writes used to repeatedly interrupt speech.
@@ -150,6 +152,7 @@ async function run() {
       return window.testVoice.paused && Number(total)-shown<.11
     })
     await page.evaluate(()=>{window.testVoice.playbackRate=1})
+    assert.equal(await page.evaluate(()=>window.voiceSeeks),0,'Slide boundaries should not restart narration')
     await wait(180)
     await click('play')
     await page.waitForFunction(()=>!window.testVoice.paused &&
@@ -182,6 +185,8 @@ async function run() {
     await shot('cut')
     const out = path.join(temp,'edited.webm')
     await app.evaluate((_,file) => { global.testOutput = file },out)
+    assert.equal(await page.isChecked('#exportMarkers'),false)
+    await page.check('#exportMarkers')
     await click('export')
     await page.locator('#busy').waitFor({state:'hidden', timeout:45000})
     assert(fs.existsSync(out))

@@ -25,6 +25,24 @@ export function selectState(id,saved,embedded) {
     state.embeddedVideos=true
     schedule()
   }
+  if(embedded && state.stepGroups===undefined) {
+    state.stepGroups=embedded.groups||null
+    if(embedded.groups) {
+      const notes={},media={}
+      for(const [i,frames] of embedded.groups.entries()) {
+        const text=frames.map(f=>state.notes[f.page]).filter(Boolean)
+        const items=frames.flatMap(f=>state.media[f.page]||[])
+        if(text.length) notes[i+1]=[...new Set(text)].join('\n\n')
+        if(items.length) media[i+1]=items
+      }
+      Object.assign(state,{notes,media})
+    }
+    schedule()
+  }
+  return state.stepGroups
+}
+export function getStepGroups(id) {
+  return id && id===current ? state.stepGroups : null
 }
 function schedule() {
   dirty=true

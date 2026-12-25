@@ -36,10 +36,10 @@ class Capture {
   }
 }
 
-async function storeSlide(n, canvas) {
+async function storeSlide(n, canvas, step=false) {
   const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'))
   if (!blob) throw Error('Could not save slide '+n)
-  await studio.slide(n,new Uint8Array(await blob.arrayBuffer()))
+  return studio.slide(n,new Uint8Array(await blob.arrayBuffer()),step)
 }
 
 export class Recording {
@@ -48,7 +48,8 @@ export class Recording {
   slides=new Set()
   layers={ camera:[], peaks:[] }
   last=-1
-  constructor(canvas, audioTrack, onError, height=480, mediaForSlide=()=>[], playback=()=>[]) {
+  constructor(canvas, audioTrack, onError, height=480, mediaForSlide=()=>[], playback=()=>[], source) {
+    this.source=source
     this.playback=playback
     this.mediaForSlide=mediaForSlide
     this.layers.height=canvas.height
@@ -91,10 +92,15 @@ export class Recording {
     const pose=cameraState(), lastPose=this.layers.camera.at(-1)
     const switched=lastPose?.visible!==pose.visible
     const changed=index!==this.markers.at(-1)?.slide
-    if(changed) this.animated=this.mediaForSlide(index).some(item=>item.type==='video')
+    if(changed) {
+      this.animated=this.mediaForSlide(index).some(item=>item.type==='video')
+      this.steps=this.mediaForSlide(index).filter(item=>item.step)
+    }
     const states=this.animated?this.playback():null
     const controlChange=states?.some(state=>state.playing!==this.layers.playback?.[state.file]?.at(-1)?.playing)
-    const motion=pose.visible || states?.some(state=>state.playing || this.seeks.get(state.file)!==state.seekVersion)
+    const local=changed?0:t-this.markers.at(-1).time
+    const stepMotion=this.steps.some(({step})=>local>=step.at && local<=step.at+step.fade+.08)
+    const motion=pose.visible || stepMotion || states?.some(state=>state.playing || this.seeks.get(state.file)!==state.seekVersion)
     if (!force && !changed && !switched && !controlChange &&
         (t-this.last<(motion ? .035 : .5) || this.pending.size>=5)) return
     this.last=t
@@ -107,7 +113,12 @@ export class Recording {
         if(items.length) {
           this.layers.media??={}
           this.layers.media[index]=structuredClone(items)
-          if(this.copyMedia) for(const item of items) this.track(studio.copySlideMedia(item.file))
+          if(this.copyMedia) for(const [i,item] of items.entries()) {
+            if(item.step) {
+              const saved=this.layers.media[index][i]
+              this.track(storeSlide(index,this.source(item),true).then(file=>{saved.file=file}))
+            } else this.track(studio.copySlideMedia(item.file))
+          }
         }
       }
     }
@@ -182,15 +193,18 @@ export async function inspectAsset(entry,url) {
   finally { input.dispose() }
 }
 
-export async function exportTake(take, edit, changed, signal, progress, height, mode='fast') {
-  if (!await studio.beginExport()) return
+export async function exportTake(take, edit, changed, signal, progress, height, mode='fast', markers=false) {
+  const mp4=mode==='mp4'
+  if (!await studio.beginExport(mp4?'mp4':'webm')) return
+  const cancel=()=>studio.cancelProcessing()
+  signal.addEventListener('abort',cancel)
   let worker
   try {
     const sourceHeight=take.layers?.height || 720
     height=height || sourceHeight
-    if (mode==='fast' && !changed && !take.cuts.length && height===sourceHeight) {
-      progress(null)
-      return await studio.finish(take.duration,take.markers,true)
+    if (mode!=='small' && !changed && !take.cuts.length && height===sourceHeight) {
+      progress(mp4?'mp4':null)
+      return await studio.finish(take.duration,markers?visitMarkers(edit):null,true)
     }
     progress(0)
     worker=new Worker(new URL('./export.mjs',import.meta.url),{type:'module'})
@@ -219,9 +233,11 @@ export async function exportTake(take, edit, changed, signal, progress, height, 
       }
       worker.postMessage({take:{id:take.id,duration:take.duration,versions,layers:take.layers && {camera:take.layers.camera,playback:take.layers.playback}},edit,height,mode})
     })
-    return await studio.finish(duration(edit),visitMarkers(edit))
+    signal.throwIfAborted()
+    if(mp4) progress('mp4')
+    return await studio.finish(duration(edit),markers?visitMarkers(edit):null)
   } catch(error) {
     await studio.abort()
     if (!signal.aborted) throw error
-  } finally { worker?.terminate(); signal.onabort=null }
+  } finally { worker?.terminate(); signal.onabort=null;signal.removeEventListener('abort',cancel) }
 }

@@ -5,6 +5,7 @@ import { resizeItem } from '/shared/placement.mjs'
 import { inspectAsset } from './media.mjs'
 import { videoButton } from './video-button.mjs'
 import { slideSound } from './devices.mjs'
+import { stepImage,visibleItems } from '/shared/slide-steps.mjs'
 
 const frame=$('frame'),box=$('mediaBox'),tools=$('slideTools')
 import {getMedia,setMedia} from './project-state.mjs'
@@ -79,6 +80,16 @@ export function slideMedia(repaint) {
   const resume=new Set()
   const source=item=>active.sources.get(item.file)
   let animations={}
+  let stepDeck,started=null,held=0
+  const elapsed=()=>held+(started==null?0:(performance.now()-started)/1000)
+  function restartSteps() {
+    held=0
+    started=active.items[0]?.step?performance.now():null
+  }
+  function holdSteps() {
+    held=elapsed()
+    started=null
+  }
   // Keep the original PowerPoint media available when motion is disabled.
   const list=n=>{
     const items=pages[n] || []
@@ -158,7 +169,7 @@ export function slideMedia(repaint) {
     updateButtons()
     if(active.project) return true
     if(animations[number]) pages[number]=[...(pages[number]||[]).filter(i=>i.embedded),...layers()]
-    else if(active.items.length) pages[number]=active.items
+    else if(layers().length) pages[number]=layers()
     else delete pages[number]
     thumbnail()
     try {
@@ -172,12 +183,17 @@ export function slideMedia(repaint) {
 
   function draw(ctx) {
     const {width,height}=ctx.canvas
-    for(const item of active.items) {
+    const time=elapsed()
+    for(const item of visibleItems(active.items,time)) {
       const node=source(item)
       if(isVideo(item) && !node.heldFrame && node.readyState<2) continue
       const b=overlayBox(item)
+      ctx.globalAlpha=item.alpha??1
       ctx.drawImage(node.heldFrame??node,b.x*width,b.y*height,b.width*width,b.height*height)
+      ctx.globalAlpha=1
     }
+    const last=active.items.findLast(item=>item.step)?.step
+    if(started!=null && last && time>=last.at+last.fade) holdSteps()
   }
 
   function place() {
@@ -262,16 +278,19 @@ export function slideMedia(repaint) {
   }
 
   function startVideos() {
+    restartSteps()
     for(const item of active.items) if(isVideo(item) && !item.manual) play(item)
   }
   function playAnimation() {
-    const motion=active.items.find(item=>item.animation)
+    restartSteps()
+    const motion=active.items.find(item=>item.animation && isVideo(item))
     if(motion) {
       source(motion).currentTime=0
       play(motion)
     }
   }
   function silence() {
+    holdSteps()
     playSession++
     for(const node of videoNodes()) {
       node.pendingSeek=null
@@ -286,6 +305,8 @@ export function slideMedia(repaint) {
       saved={active,number}
     } else disposeSlide(active)
     active=bundle
+    held=0
+    started=null
     number=n
     active.slide=image
     updateButtons()
@@ -404,7 +425,7 @@ export function slideMedia(repaint) {
   })
 
   return {
-    setAnimations(files) {animations=files||{}},
+    setAnimations(files,steps) {animations=files||{};stepDeck=steps},
     playAnimation,
     present(on) {
       if(!live && on && !presenting) playAnimation()
@@ -426,24 +447,39 @@ export function slideMedia(repaint) {
       try {pages=getMedia(deck)} catch {pages={}}
     },
     async prepare(n) {
-      try {return await prepareSlide(list(n),deck)}
+      const current=stepDeck,frames=current?.groups?.[n-1]
+      let bundle
+      try {bundle=await prepareSlide(list(n),deck)}
       catch {
         // A missing local media file must not prevent the deck from opening.
         notify(list(n).some(item=>item.embedded)
           ?'Slide '+n+' has unavailable media. For unsupported PowerPoint video, use Add media with H.264 MP4 or WebM.'
           :'Slide '+n+' has unavailable media. Reinsert the missing files before recording.')
         const valid=await Promise.all(list(n).map(item=>prepareSlide([item],deck).catch(()=>null)))
-        return {items:valid.flatMap(v=>v?.items||[]),sources:new Map(valid.flatMap(v=>v?[...v.sources]:[]))}
+        bundle={items:valid.flatMap(v=>v?.items||[]),sources:new Map(valid.flatMap(v=>v?[...v.sources]:[]))}
       }
+      if(frames?.length>1) {
+        const images=[]
+        try {
+          for(const {page,at,fade} of frames) {
+            const item=stepImage('step-'+page,at,fade)
+            bundle.sources.set(item.file,await current.frame(page,$('canvas').width))
+            images.push(item)
+          }
+          bundle.items=[...images,...bundle.items]
+        } catch(error) {disposeSlide(bundle);throw error}
+      }
+      return bundle
     },
     show,thumbnail,draw,
     items:()=>active.items,
+    source,
     playback:()=>active.items.filter(isVideo).map(item=>{
       const node=source(item)
       return {file:item.file,playing:!node.paused && !node.heldFrame,
         position:node.heldFrame?node.heldPosition:node.currentTime,seekVersion:node.seekVersion||0}
     }),
-    get playing(){return active.items.some(item=>isVideo(item) && !source(item).paused)},
+    get playing(){return started!=null || active.items.some(item=>isVideo(item) && !source(item).paused)},
     hide(){select(null);silence()},
     restoreDeck() {
       if(!saved) return
@@ -458,6 +494,7 @@ export function slideMedia(repaint) {
     async rewind() {
       select(null)
       silence()
+      held=0
       await Promise.all(videoNodes().map(async node=>{
         if(node.currentTime>0 || node.ended) {
           await new Promise((resolve,reject)=>{
@@ -485,6 +522,7 @@ export function slideMedia(repaint) {
         for(const item of active.items) if(isVideo(item) && !source(item).paused) resume.add(item)
         silence()
       } else {
+        if(active.items[0]?.step) started=performance.now()
         for(const item of resume) play(item)
         resume.clear()
       }

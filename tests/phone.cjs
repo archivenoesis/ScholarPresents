@@ -15,11 +15,11 @@ async function run() {
   page.on('pageerror',error=>errors.push(error))
   page.setDefaultTimeout(10000)
   const click=id=>page.locator('#'+id).click()
-  const picture=(id,color)=>page.waitForFunction(([id,color])=>{
+  const picture=(id,color,x=.86)=>page.waitForFunction(([id,color,x])=>{
     const c=document.getElementById(id)
-    const p=c.getContext('2d').getImageData(c.width*.86,c.height*.76,1,1).data
+    const p=c.getContext('2d').getImageData(c.width*x,c.height*.76,1,1).data
     return p[color]>200 && p[1]<45 && p[2-color]<45
-  },[id,color])
+  },[id,color,x])
   try {
     await app.evaluate(({BrowserWindow,shell})=>{
       BrowserWindow.getAllWindows()[0].setSize(960,650)
@@ -41,8 +41,10 @@ async function run() {
         const ctx=c.getContext('2d')
         window.phoneStream=c.captureStream(24)
         window.paintPhone=setInterval(()=>{
-          ctx.fillStyle=window.phoneColor || 'red'
+          ctx.fillStyle='black'
           ctx.fillRect(0,0,c.width,c.height)
+          ctx.fillStyle=window.phoneColor || 'red'
+          ctx.fillRect(185,0,270,c.height)
         },40)
         return phoneStream
       }
@@ -74,6 +76,17 @@ async function run() {
     assert.equal(await page.inputValue('#videoInput'),'test-phone')
     assert.equal(await page.getAttribute('#mic','aria-pressed'),'true')
     await picture('canvas',0)
+    await picture('canvas',0,.79)
+    await page.waitForFunction(()=>document.querySelector('#fitStatus').textContent.includes('cropped'))
+    await click('camMenu')
+    await page.selectOption('#cameraFit','full')
+    await page.waitForFunction(()=>{
+      const c=document.querySelector('#canvas')
+      return c.getContext('2d').getImageData(c.width*.79,c.height*.76,1,1).data[0]<25
+    })
+    await page.selectOption('#cameraFit','auto')
+    await click('camMenu')
+    await picture('canvas',0,.79)
     await click('record')
     await page.waitForSelector('#pause')
     await page.waitForTimeout(600)
@@ -91,8 +104,27 @@ async function run() {
     await click('record')
     await page.waitForSelector('#player[data-ready=true]')
     await picture('player',0)
+    await picture('player',0,.79)
+    await click('cameraTab')
+    await page.selectOption('#editFit','full')
+    await page.waitForFunction(()=>{
+      const c=document.querySelector('#player')
+      return c.getContext('2d').getImageData(c.width*.79,c.height*.76,1,1).data[0]<25
+    })
+    await page.selectOption('#editFit','portrait')
+    await picture('player',0,.79)
+    const dest=path.join(temp,'phone.webm')
+    await app.evaluate((_,file)=>{global.testOutput=file},dest)
+    await click('export')
+    await page.waitForSelector('#busy',{state:'hidden',timeout:30000})
+    const frame=require('node:child_process').spawnSync(require('ffmpeg-static'),
+      ['-v','error','-i',dest,'-frames:v','1','-vf','scale=640:360','-pix_fmt','rgb24','-f','rawvideo','-'],{windowsHide:true})
+    assert.equal(frame.status,0)
+    const pixel=3*(Math.floor(360*.76)*640+Math.floor(640*.79))
+    assert(frame.stdout[pixel]>200 && frame.stdout[pixel+1]<45,'Phone fit in exported video')
     await click('play')
     await picture('player',2)
+    await picture('player',2,.79)
     assert.deepEqual(errors,[])
     console.log('Phone camera discovery, permission retry, live video, disconnection and recorded playback passed.')
   } catch(error) {

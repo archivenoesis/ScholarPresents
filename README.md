@@ -5,8 +5,8 @@
 | Platform | Installer |
 | --- | --- |
 | Windows x64 | [EXE](https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe) · Unsigned. You may see a publisher warning. |
-| macOS, Apple silicon and Intel | [Universal DMG](https://github.com/archivenoesis/ScholarPresents/releases/tag/macos-v0.5.0) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
-| Ubuntu and Debian x64 | [DEB](https://github.com/archivenoesis/ScholarPresents/releases/tag/linux-v0.5.0) · Open the package with your system installer. |
+| macOS, Apple silicon and Intel | [Universal DMG releases](https://github.com/archivenoesis/ScholarPresents/releases?q=macos) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
+| Ubuntu and Debian x64 | [DEB releases](https://github.com/archivenoesis/ScholarPresents/releases?q=linux) · Open the package with your system installer. |
 
 Each release includes an optional SHA256SUMS.txt file. Compare its SHA-256 checksum to the one calculated from your installer to check that the downloaded bytes match the release.
 
@@ -15,6 +15,8 @@ ScholarPresents is a local desktop app for recording narrated presentations. Put
 ![ScholarPresents studio with its sample deck](docs/studio.png)
 
 ## Manage projects
+
+**Home → Storage** lists projects by disk use. It breaks down recordings, inactive takes, slide media and animations, source files and other project data. Shared recordings count once. Use **Open folder** to inspect a project. Keep its files together.
 
 Choose **Home → New Project**, enter a name and select **Create project** for a blank workspace. It has no slides, script, media or recordings. Choose **Import deck** to add its presentation. You can close and reopen an empty project.
 
@@ -33,6 +35,10 @@ Choose **… → Delete project** and confirm to move the whole project folder t
 Choose **Home → Record audio**. Pick a microphone and check the level meter. Choose **Ogg Opus** for a smaller file or **WAV** for uncompressed audio. Select **Start recording** and choose where to save it. You can pause and resume. **Stop and save** finishes the audio file and shows its path on Home. This works without a project, deck or camera.
 
 ## Record a talk
+
+Use the timer beside **Start recording** for a 3, 5 or 10 second countdown. The same setting is available for standalone audio and slide narration. If you also enable a preview, the countdown comes first. Neither the countdown nor the preview enters the recording.
+
+Under **Camera**, choose **Border color** and adjust **Border weight**. Zero hides the border. The weight scales with output resolution. In the editor’s **Camera** tab, change the border for one clip or the whole recording. **Restore recorded border** clears the override for the selected scope.
 
 Large PDFs load on demand. The sidebar renders thumbnails near the visible slides first. The first import of a new PowerPoint uses LibreOffice. Importing the identical file again in the same session can reuse a verified PDF from an existing project. Each import still creates independent copies of the deck and its media.
 
@@ -53,6 +59,8 @@ In Studio, open the arrow beside **Camera** and select **Use phone camera**. The
 
 Select the phone in the camera list, then choose **Use camera**. If it’s missing, check the phone for a permission prompt and select **Refresh**. Check the live picture in Studio before recording. You can keep using your laptop microphone.
 
+**Camera fit** automatically crops symmetric black side bars around a portrait picture. If the phone still has black edges, choose **Portrait phone · 9:16** or **Tall phone · 9:20**. **Full camera** turns off bar detection. Filling a wide shape crops more of the top and bottom. Pick a portrait shape to keep more of the person in view. You can also change the fit later on editable camera tracks.
+
 ## Place an image or video on a slide
 
 1. In **Studio**, select a slide, click **Add media** and choose a PNG, JPEG, WebP or supported video. You can place multiple items on one slide.
@@ -71,6 +79,8 @@ Click the video slider or drag its handle to jump forward or back. With the slid
 Press **F** or **Escape** to leave focus mode. If the app is also in native fullscreen, exit fullscreen to edit slide media again. Recording keeps the layout locked until you stop.
 
 ## Private presenter notes
+
+Use the play icon below the script for automatic scrolling. The slider sets the speed in pixels per second and the up arrow returns to the top. Scrolling pauses with Studio recording and starts at the top of each new slide. The controls travel with floating notes.
 
 Open **Script** in the left sidebar. Type the current slide’s text or select **Import** for a complete script. **A−** and **A+** adjust text size. The panel follows the slide and stays available when rerecording. Leave it open before entering focus mode to read beside the slide. The panel and playback controls are excluded from the video.
 
@@ -92,6 +102,20 @@ Open **Recordings** and choose a take. The left sidebar lists slide visits, incl
 
 Select a slide clip and choose **Rerecord slide**, then start and stop recording. **Take history** lets you switch between versions of that visit. Use the bookmark immediately left of Delete to keep a take indefinitely.
 
+**Take history → Duplicate take** bookmarks a copy of the selected clip and its narration edits, sharing the source footage. Edit the active clip or record another version. **Compare takes** plays two choices side by side. Choose which one to hear and use **Use A** or **Use B** to switch.
+
+**Rerecord audio only** plays the selected slide silently while recording the microphone. It stops at the clip boundary. Stopping early leaves the rest quiet. The slide, camera, detached audio and later timings stay in place. Sound from a slide video that was originally mixed into the narration is replaced with that narration.
+
+### Narration and captions
+
+Open the **Audio** tab. Changes to the recording can be undone.
+
+- **Clean up narration** reduces steady background noise and can normalize one clip or all narration toward −16 LUFS. Your clip volume, mute and fade settings still apply. Check the result by ear, especially for very short clips.
+- **Find long pauses** highlights quiet intervals in the review list. Adjust the duration and threshold, listen and uncheck any deliberate pauses. **Shorten selected pauses** keeps 0.3 seconds of each and removes the extra time across all tracks, including video.
+- **Captions & SRT** creates a local draft from audible narration using [Whisper Tiny](https://huggingface.co/onnx-community/whisper-tiny). Generating the first draft downloads about 44 MB of verified model files. The recording stays on your device. You can add captions manually without downloading anything. Review the text and times in seconds, then **Apply captions** to save the project preview or **Save SRT** to export a separate subtitle file. Recheck captions after changing the narration or replacing a take. Video exports have no burned-in subtitles.
+
+### Take history and previews
+
 **Unused, unbookmarked takes expire after three hours.** The timer starts when a take leaves the edit or you remove its bookmark while unused. Restoring it cancels the timer. Existing history gets three hours from the first time you open that recording in this version. If the app was closed, cleanup resumes when you reopen the recording or its list. Expiry also removes undo steps that would restore the expired take. The active recording, shared original WebM and assets still needed by other slides are protected.
 
 **Record more** opens the full presentation, starting at slide 1. If prompted, choose the original deck. Choose any starting slide and navigate freely while recording. Stopping appends the whole session to your timeline. Each visit has its own take history.
@@ -105,7 +129,7 @@ For files you insert or append, set **Preview added videos** in the video inspec
 | Video | Drag the ruler to scrub. Select a clip, split it, drag an edge inward to trim it, or delete it. Video trims and cuts close the gap on every track. Click the arrow button where two clips meet to choose Cut, Dissolve, Wipe or Push and set the duration. This also works between two imported videos. Apply a transition globally or at the end of one clip. |
 | Camera | Select the camera in the preview or click its track. Use **Apply to** to change one clip or the whole recording. Choose a new shape without losing recorded camera movements. Drag to reposition and use the corner to resize. Restore the recorded placement at any time. |
 | Overlay | Choose **Add overlay** for a PNG, JPEG, WebP or video. Drag it in the preview to position it. The inspector controls size, opacity, fade, volume and stacking. Drag its timeline block to change when it appears, or trim the edges. |
-| Audio | Adjust narration volume, mute narration, silence a selected interval, or split, move, trim, fade and delete audio independently. Select an imported video and choose **Detach audio** to move its soundtrack to this track. |
+| Audio | Each slide visit has its own narration clip. Click the waveform under a slide to adjust the clip volume, mute, fade, trim, move, split or delete that audio independently. Use **Whole recording** for global controls. Choose **Detach audio** on an imported video to move its soundtrack to this track. |
 
 Use the zoom buttons or slider to magnify the timeline up to 64×. Scroll over the tracks to move horizontally or hold Ctrl (⌘ on Mac) while scrolling to zoom around the pointer. **Fit timeline to window** shows the whole recording. Zoom leaves the video and export length unchanged.
 
@@ -131,12 +155,13 @@ After cutting out the middle of one slide, select either remaining video piece n
 | I / O / Esc | Set the start / end / clear the range |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 
-Choose the export resolution (540p, 720p or 1080p) and compression mode beside **Export video**. Export writes a WebM with Opus audio and a separate `.markers.json` file with adjusted slide times in seconds. A name collision with an existing marker file adds a timestamp to the new marker filename.
+Choose the export resolution (540p, 720p or 1080p) and compression mode beside **Export video**. By default, export saves just the WebM video with Opus audio. Check **Markers** to also save slide times in a separate `.markers.json` file. A name collision adds a timestamp to the new marker filename. Slide markers always stay in your project.
 
-- **Fast** uses VP8. Keep the recording resolution to copy unchanged footage at its original quality. The app renders overlays, camera adjustments, transitions and short stretches around cuts where needed. Changing the resolution or moving the camera for the whole recording requires more rendering.
-- **Smaller file** re-encodes the video with VP9 at your chosen resolution. It takes longer and can change fine detail. Savings depend on the footage.
+- **WebM · Fast** uses VP8. Keep the recording resolution to copy unchanged footage at its original quality. The app renders overlays, camera adjustments, transitions and short stretches around cuts where needed. Changing the resolution or moving the camera for the whole recording requires more rendering.
+- **WebM · Smaller** re-encodes the video with VP9 at your chosen resolution. It takes longer and can change fine detail. Savings depend on the footage.
+- **MP4 · H.264** converts to H.264 video and AAC audio for compatibility. Conversion takes additional time and temporary disk space, and may change fine detail.
 
-Static slides hold their picture between changes. Animated edits render at up to 24 frames per second. Both modes copy the original soundtrack directly when it still matches the entire edit.
+Static slides hold their picture between changes. Animated edits render at up to 24 frames per second. Both WebM modes copy the original soundtrack directly when it still matches the entire edit.
 
 ## Formats
 
@@ -147,6 +172,8 @@ Static slides hold their picture between changes. Animated edits render at up to
 | HTML | One nonempty `<section>` per slide, up to 200 slides and 2 MB. Headings, paragraphs, lists, emphasis, code and line breaks use the app's theme. Scripts, attributes, external resources, custom CSS and embedded media are discarded. See [the sample talk](examples/talk.html). |
 
 ### Play PowerPoint animations automatically
+
+For PPTX decks that explicitly identify animation steps as WBStep pages, Studio groups the timed pages by their original slide sections. The steps and fades play within a slide, and the editor keeps one video clip and one narration clip per slide visit. Choose **Animations** and **Turn off** to show just the completed slides. Ordinary PowerPoint sections retain their individual slides. Opening an older recording groups consecutive steps where it can preserve the original timing, cuts and takes.
 
 Open a trusted PPT or PPTX project on Windows with LibreOffice and desktop Microsoft PowerPoint installed. In Studio, choose **Animations** and **Prepare animations**. ScholarPresents uses [PowerPoint’s video export](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.presentation.createvideo) on a temporary copy with macros disabled. It saves an MP4 per animated slide in the project, so preparation takes time and extra disk space. You can reuse the files when reopening the project.
 
@@ -172,7 +199,7 @@ Open **Recordings** and use the trash icon beside the recording. Verify the name
 
 Recordings made before 0.2 can still be cut, mixed, overlaid and exported. Their webcams are already part of the original video, so repositioning them cannot reveal the missing slide pixels. The new editor preserves older cut lists on import.
 
-The app uses WebCodecs and Mediabunny to write local video progressively. It finalizes the seek table on stop. A crash, power loss or full disk may leave an incomplete `.part` file. Keep enough free disk space for the recording and export. FFmpeg is unnecessary for normal use.
+The app uses WebCodecs and Mediabunny to write local video progressively. It finalizes the seek table on stop. A crash, power loss or full disk may leave an incomplete `.part` file. Keep enough free disk space for the recording and export. The app bundles FFmpeg for narration cleanup and MP4 conversion. Its build information and license files live beside the executable in `resources/media-tools`.
 
 The Electron renderer runs sandboxed with context isolation. The preload exposes presentation and recording operations. HTTP and WebSocket requests are blocked in the app session. LibreOffice runs as a separate local process. Use trusted presentations.
 

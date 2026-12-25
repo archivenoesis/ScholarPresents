@@ -39,12 +39,14 @@ function relationships(xml,source) {
 
 function slideInfo(xml) {
   const pictures=[],groups=[]
-  let picture,transform,hidden=false,parent
+  let picture,transform,hidden=false,parent,advance,fade=0
   const stack=[]
   scan(xml,(tag,a)=>{
     parent=stack.at(-1)
     stack.push(tag)
     if(tag==='sld') hidden=['0','false'].includes(a.show)
+    if(tag==='transition') advance=Number(a.advTm)
+    if(tag==='transition' && a.dur) fade=Number(a.dur)
     if(tag==='grpSp') groups.push({})
     if(tag==='pic') picture={refs:[],groups:[...groups]}
     if(picture && tag==='cNvPr') picture.hidden=['1','true'].includes(a.hidden)
@@ -64,7 +66,31 @@ function slideInfo(xml) {
       picture=null
     }
   })
-  return {pictures,hidden}
+  return {pictures,hidden,advance,fade}
+}
+
+// Some exporters encode one animation as a section of timed WBStep pages.
+// A normal PowerPoint section can contain many unrelated slides. Require
+// explicit step relationships and an exact, ordered partition by slide ID.
+function stepGroups(ids,sections,slides) {
+  if(!sections.length || sections.length>=ids.length || slides.length!==ids.length ||
+     new Set(ids).size!==ids.length || sections.flat().length!==ids.length) return
+  const groups=[]
+  let index=0
+  for(const section of sections) {
+    if(!section.length) return
+    const frames=[]
+    let at=0
+    for(const id of section) {
+      if(!id || ids[index]!==id) return
+      const {advance,fade}=slides[index++]
+      if(frames.length<section.length-1 && !(Number.isFinite(advance) && advance>0)) return
+      frames.push({page:index,at:at/1000,fade:frames.length && Number.isFinite(fade)?Math.max(0,fade)/1000:0})
+      at+=advance
+    }
+    groups.push(frames)
+  }
+  return groups
 }
 
 function placement(pic,w,h) {
@@ -85,7 +111,7 @@ function placement(pic,w,h) {
     width:width*scale/16,height:height*scale/9,aspect:width/height}
 }
 
-async function extractVideos(file,dir,pageCount) {
+async function extractVideos(file,dir,pageCount,checkStepsOnly=false) {
   const zip=await openPromise(file,{autoClose:false})
   const entries=new Map(),created=[],media={}
   let remainingXml=64*1024*1024,remainingVideo=512*1024*1024,skipped=0
@@ -104,21 +130,27 @@ async function extractVideos(file,dir,pageCount) {
     for await(const entry of zip.eachEntry()) {
       if(entry.fileName.startsWith('ppt/')) entries.set(entry.fileName,entry)
     }
-    const presentation='ppt/presentation.xml',order=[]
+    const presentation='ppt/presentation.xml',order=[],ids=[],sections=[]
     const links=await rels(presentation)
-    let w,h
+    let w,h,section,steps=true
     scan(await xml(presentation),(tag,a)=>{
       if(tag==='sldSz') {w=Number(a.cx);h=Number(a.cy)}
-      if(tag==='sldId' && a['r:id']) order.push(links.get(a['r:id']))
-    })
+      if(tag==='section') {section=[];sections.push(section)}
+      if(tag==='sldId' && a['r:id']) {
+        order.push(links.get(a['r:id']))
+        ids.push(a.id)
+        if(!/^rIdWBStep\d+$/.test(a['r:id'])) steps=false
+      } else if(tag==='sldId' && section) section.push(a.id)
+    },tag=>{if(tag==='section') section=null})
     if(!order.length || order.length>500 || !(w>0 && h>0)) throw Error('Invalid slide layout.')
+    if(checkStepsOnly && !steps) return {media,skipped}
     const slides=[]
     async function inspect(slide) {
       if(!/^ppt\/slides\/[^/]+\.xml$/i.test(slide)) throw Error('Invalid slide reference.')
       const source=await xml(slide)
       // Most slides contain no movie. Avoid parsing their text and drawings
       // unless hidden slides must be matched to the converted page count.
-      const info=pageCount===order.length && !/<(?:\w+:)?(?:videoFile|media)\b/.test(source)
+      const info=!steps && pageCount===order.length && !/<(?:\w+:)?(?:videoFile|media)\b/.test(source)
         ? {pictures:[],hidden:false}:slideInfo(source)
       return {...info,slide}
     }
@@ -129,6 +161,9 @@ async function extractVideos(file,dir,pageCount) {
       for(const info of batch) if(pageCount===order.length || !info.hidden) slides.push(info)
     }
     if(slides.length!==pageCount) throw Error('Slide order differs from the converted PDF.')
+    const groups=steps && stepGroups(ids,sections,slides)
+    const result=()=>groups?{media,skipped,groups}:{media,skipped}
+    if(checkStepsOnly) return result()
     for(const [index,{pictures,slide}] of slides.entries()) {
       if(!pictures.length) continue
       const targets=await rels(slide)
@@ -153,7 +188,7 @@ async function extractVideos(file,dir,pageCount) {
           embedded:true,manual:true,audio:true,sound:true,gain:1})
       }
     }
-    return {media,skipped}
+    return result()
   } catch(error) {
     await Promise.all(created.map(name=>fs.unlink(name).catch(()=>{})))
     throw error

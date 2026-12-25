@@ -25,6 +25,7 @@ jobs:
     outputs:
       commit: ${{ steps.source.outputs.commit }}
     env:
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       TAG: ${{ inputs.tag }}
       ASSET: ${{ inputs.platform == 'macos' && 'ScholarPresents-macOS-universal.dmg' || inputs.platform == 'linux' && 'ScholarPresents-Linux-x64.deb' || 'ScholarPresents-Setup-x64.exe' }}
     steps:
@@ -49,6 +50,26 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Include Intel and Apple silicon media tools
+        if: inputs.platform == 'macos'
+        shell: bash
+        run: |
+          binary=node_modules/ffmpeg-static/ffmpeg
+          if ! lipo "$binary" -verify_arch x86_64 arm64; then
+            arch=$(node -p process.arch)
+            other=arm64
+            if [[ "$arch" == arm64 ]]; then other=x64; fi
+            mv "$binary" "$RUNNER_TEMP/native-ffmpeg"
+            for ext in README LICENSE; do
+              if [[ -f "$binary.$ext" ]]; then mv "$binary.$ext" "$binary.$arch.$ext"; fi
+            done
+            npm_config_arch="$other" node node_modules/ffmpeg-static/install.js
+            lipo -create "$RUNNER_TEMP/native-ffmpeg" "$binary" -output "$RUNNER_TEMP/universal-ffmpeg"
+            mv "$RUNNER_TEMP/universal-ffmpeg" "$binary"
+          fi
+          chmod +x "$binary"
+          codesign --force --sign - "$binary"
+          lipo "$binary" -verify_arch x86_64 arm64
       - run: npm test
       - if: inputs.platform != 'windows'
         run: npm run prepare:app
@@ -83,6 +104,7 @@ jobs:
           app=dist/mac-universal/ScholarPresents.app
           exe="$app/Contents/MacOS/ScholarPresents"
           lipo "$exe" -verify_arch x86_64 arm64
+          lipo "$app/Contents/Resources/media-tools/ffmpeg" -verify_arch x86_64 arm64
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           node tests/packaged.cjs "$exe"

@@ -1,6 +1,6 @@
 import { $, label, during, notify, problem } from './common.mjs'
 import { timecode, clamp, cameraBox, shapes, shapeOf } from '/shared/model.mjs'
-import { key, newEdit, endOf, contains, scene, ripple, splitTrack, mergeTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence, narrationWindows, sourceSpans } from '/shared/timeline.mjs'
+import { key, newEdit, prepareSlideTracks, endOf, contains, scene, ripple, splitTrack, mergeTrack, trim, overlayBox, assetUrl, detachAudio, laneRows, indexAt, silence, narrationWindows, sourceSpans } from '/shared/timeline.mjs'
 import { exportTake, inspectMedia } from './media.mjs'
 import { shutDown } from './devices.mjs'
 import { prepareSlide } from './slide-media.mjs'
@@ -8,10 +8,22 @@ import { openDeck } from './decks.mjs'
 import { layerData,slotOf,slideFile,isVoice,originalOf,useVersion,references,appendSession } from '/shared/versions.mjs'
 import { videoButton } from './video-button.mjs'
 import { Preview } from './preview.mjs'
+import { getStepGroups } from './project-state.mjs'
 import { Waveforms } from './waveform-view.mjs'
 import { shapePicker } from './shape-picker.mjs'
+import { borderControls } from './camera-border.mjs'
+import { fitChoices } from '/shared/camera-fit.mjs'
 import { scheduleHistory, removeHistory, expired } from '/shared/retention.mjs'
 import { notesFor } from './notes.mjs'
+import { cleanNarration, findPauses } from './audio-tools.mjs'
+import { openCaptions } from './captions.mjs'
+import { recordNarration } from './dub.mjs'
+import { takeName, compareTakes } from './compare.mjs'
+import { activeTake, duplicateTake, neededByCopy } from '/shared/versions.mjs'
+
+function tools() {
+  return {take,edit,preview,waves,mutate,clearRange:()=>{first=last=null}}
+}
 
 const fmt=t=>timecode(t,true)
 const tracks=['video','camera','overlays','audio']
@@ -34,7 +46,7 @@ function mode(editing) {
   $('studioTab').classList.toggle('chosen',!editing)
   $('editorTab').classList.toggle('chosen',editing)
   $('open').hidden=editing
-  $('export').hidden=$('exportQuality').hidden=$('exportMode').hidden=!editing
+  $('export').hidden=$('exportQuality').hidden=$('exportMode').hidden=$('markerOption').hidden=!editing
   if(editing) {
     shutDown()
     if (preview) {preview.request();notesFor(take.notesKey || take.id,current().clip.slide)}
@@ -56,7 +68,7 @@ function scheduleExpiry() {
 }
 function expireTakes() {
   if(!take) return
-  if(before || $('removeTake').open || $('busy').open || $('saveState').textContent==='Save failed') {
+  if(before || $('removeTake').open || $('compare').open || $('busy').open || $('saveState').textContent==='Save failed') {
     expiryTimer=setTimeout(expireTakes,5000)
     return
   }
@@ -173,9 +185,11 @@ export function showEditor(project) {
   take=project
   $('exportQuality').value=project.layers?.height || 720
   $('exportMode').value='fast'
+  const groups=getStepGroups(take.notesKey)
   history=project.edit ? {past:project.edit.past,future:project.edit.future} :
-    {past:project.cuts.map((_,i)=>newEdit(project,project.cuts.slice(0,i))).slice(-30),future:[]}
-  edit=project.edit?.current ?? newEdit(take)
+    {past:project.cuts.map((_,i)=>newEdit(project,project.cuts.slice(0,i),groups)).slice(-30),future:[]}
+  edit=project.edit?.current ?? newEdit(take,take.cuts,groups)
+  if(project.edit) for(const snapshot of [edit,...history.past,...history.future]) prepareSlideTracks(snapshot,take,groups)
   preview=new Preview(project,update)
   preview.change(edit)
   mode(true)
@@ -246,6 +260,10 @@ function videoTransport(s) {
 }
 function update(s) {
   videoTransport(s)
+  const line=$('captionLine')
+  const textAtTime=edit.captions?.find(c=>c.start<=s.t && s.t<c.end)?.text||''
+  if(line.textContent!==textAtTime) line.textContent=textAtTime
+  line.hidden=!textAtTime
   if(playing!==preview.running) {
     playing=preview.running
     label('play',playing?'Pause':'Play')
@@ -303,7 +321,7 @@ for(const which of tracks) {
 function renderMarkers() {
   const list=$('markers')
   list.replaceChildren()
-  $('visits').textContent=edit.video.filter(c=>c.slide).length
+  $('visits').textContent=new Set(edit.video.map(c=>c.slide).filter(Boolean)).size
   for(const clip of edit.video) {
     const row=create('button','marker')
     if(clip.slide && layerData(take,clip)) {
@@ -400,6 +418,11 @@ function cameraStrips(c,states) {
     }
   }
 }
+function audioTitle(c) {
+  if(!isVoice(c)) return c.name||'Audio'
+  const shot=edit.video[indexAt(edit.video,c.start+.00001)]
+  return shot?.slide && endOf(c)<=endOf(shot)+.00001?'Slide '+shot.slide+' · Narration':'Narration'
+}
 function renderTimeline() {
   const total=preview.length
   $('timeline').style.width=zoom*100+'%'
@@ -448,7 +471,7 @@ function renderTimeline() {
     const {rows,count}=laneRows(edit[group])
     document.querySelector('.tracks').style.setProperty('--'+group+'-rows',Math.min(2,count))
     for(const c of edit[group]) {
-      const node=block(group,c,c.name || 'Narration',windows.get(c.id))
+      const node=block(group,c,group==='audio'?audioTitle(c):c.name,windows.get(c.id))
       node.style.setProperty('--rows',count)
       node.style.setProperty('--row',rows.get(c.id))
     }
@@ -679,11 +702,29 @@ function showHistory() {
   preview.pause()
   $('historyTitle').textContent='Slide '+clip.slide+' takes'
   list.replaceChildren()
+  const useItem=item=>{
+    $('takeHistory').close()
+    mutate(()=>{
+      useVersion(edit,clip,item)
+      preview.time=clip.start
+      first=last=null
+    })
+  }
+  $('duplicate').onclick=()=>{
+    take.versions??={}
+    const group=take.versions[slot]??={items:[originalOf(edit,clip)],counter:0}
+    duplicateTake(edit,clip,group)
+    save()
+    inspector()
+    showHistory()
+  }
+  $('compareTakes').disabled=choices(clip).length<2
+  $('compareTakes').onclick=()=>compareTakes(tools(),clip,choices(clip),useItem)
   for(const [index,item] of choices(clip).entries()) {
-    const active=(clip.version||'original')===item.uid
+    const active=activeTake(clip)===item.uid
     const row=create('div','info takeRow')
     const info=create('div','takeLabel')
-    const name=item.uid==='original'?'Original':'Take '+item.number
+    const name=takeName(item)
     info.append(create('strong','',name),create('small','',fmt(item.duration)+' · '+new Date(item.created||take.created).toLocaleString()))
     if(item.saved) info.append(create('small','keepStatus','Saved'))
     else if(item.expiresAt) {
@@ -692,14 +733,7 @@ function showHistory() {
     }
     const use=create('button',active?'chosen':'outline',active?'In use':'Use take')
     use.disabled=active
-    use.onclick=()=>{
-      $('takeHistory').close()
-      mutate(()=>{
-        useVersion(edit,clip,item)
-        preview.time=clip.start
-        first=last=null
-      })
-    }
+    use.onclick=()=>useItem(item)
     const keep=create('button','keepTake')
     keep.append(lucide.createElement(lucide.icons.Bookmark))
     keep.setAttribute('aria-pressed',!!item.saved)
@@ -715,11 +749,11 @@ function showHistory() {
     }
     const del=create('button','square','')
     del.append(lucide.createElement(lucide.icons.Trash2))
-    del.disabled=active || references(edit,slot,item.uid)
+    del.disabled=active || references(edit,slot,item.uid) || neededByCopy(historyFor(clip),item.uid)
     del.title=del.disabled?'This source is in use':'Delete from history'
     del.setAttribute('aria-label','Remove '+name)
     del.onclick=()=>{
-      $('removeMessage').textContent=(item.uid==='original' || item.session?
+      $('removeMessage').textContent=(item.snapshot?'This removes the saved copy of your slide edits.':item.uid==='original' || item.session?
         'This removes the original from this slide’s history. The full original WebM is kept for other slides.':
         'This permanently deletes the archived take, including its camera and narration.')+' Undo steps that refer to it will also be removed.'
       $('confirmRemove').onclick=async()=>{
@@ -832,7 +866,10 @@ function inspector() {
       fade(c)
       if(c.audio) separate()
       add('p','Split this clip and delete a piece to trim the insert.')
-    } else action('Rerecord slide',()=>recordAnother(),'rerecord')
+    } else {
+      action('Rerecord slide',()=>recordAnother(),'rerecord')
+      action('Rerecord audio only',()=>recordNarration(tools(),c),'redub')
+    }
     action('Record more',()=>recordAnother(true),'recordMore')
     $('recordMore').title='Record across the whole deck and add the recording at the end'
     if(c.slide) {
@@ -887,6 +924,24 @@ function inspector() {
       cameraTarget().cameraShape=v
       if(scope==='all') for(const shot of edit.video) delete shot.cameraShape
     })))
+    choice('Camera fit','editFit',[['recorded','As recorded'],...fitChoices],
+      cameraTarget().cameraFit??edit.cameraFit??'recorded',value=>mutate(()=>{
+        if(scope==='all') for(const shot of edit.video) delete shot.cameraFit
+        if(value==='recorded' && (scope==='all' || !edit.cameraFit)) delete cameraTarget().cameraFit
+        else cameraTarget().cameraFit=value
+      }))
+    panel.append(borderControls('edit',pose,(key,value)=>{
+      beginGesture()
+      cameraTarget()[key]=value
+      if(scope==='all') for(const shot of edit.video) delete shot[key]
+      preview.request()
+    },finishGesture))
+    action('Restore recorded border',()=>mutate(()=>{
+      for(const key of ['borderColor','borderWidth']) {
+        delete cameraTarget()[key]
+        if(scope==='all') for(const shot of edit.video) delete shot[key]
+      }
+    }),'resetBorder')
     check('Mirror camera','editMirror',pose.mirror,v=>positionLayer({...pose,mirror:v}))
     action('Restore recorded position',()=>mutate(()=>{
       delete cameraTarget().camera
@@ -895,8 +950,27 @@ function inspector() {
     }),'resetCamera')
     add('p','Drag the camera in the preview to move it. Drag the corner to resize.')
   } else if(track==='audio') {
-    add('h3','Audio')
-    check('Mute narration','mute',edit.mute,v=>edit.mute=v)
+    add('h3',c?audioTitle(c):'Audio')
+    action('Clean up narration',()=>cleanNarration(tools(),c),'cleanVoice')
+    action('Find long pauses',()=>findPauses(tools(),c),'findPauses')
+    action('Captions & SRT',()=>openCaptions(tools()),'editCaptions')
+    if(c) {
+      gain('Clip volume',c)
+      fade(c)
+      action(c.gain?'Mute this clip':'Unmute this clip',()=>mutate(()=>{
+        if(c.gain) {c.previousGain=c.gain;c.gain=0}
+        else {c.gain=c.previousGain||1;delete c.previousGain}
+      }),'muteClip')
+      action('Silence selected range',()=>mutate(()=>{
+        if(first==null || last==null || last<=first) throw Error('Set the range start and end first.')
+        silence(edit,first,last)
+        first=last=null
+      }),'silence')
+      add('p','Trim, split or delete this audio clip without changing the video.')
+      add('hr')
+    }
+    add('h4','Whole recording')
+    check('Mute all narration','mute',edit.mute,v=>edit.mute=v)
     range('Narration volume','volume',Math.round(edit.volume*100),100,1,'%',v=>edit.volume=v/100)
     const sync=edit.voiceSyncMs||0
     const syncLabel=create('label','','Voice sync')
@@ -930,18 +1004,6 @@ function inspector() {
     }
     panel.append(row)
     add('p','Voice late? Choose Earlier. Each click shifts narration by 50 ms in preview and export. Check the edges of cuts.')
-    if(c) {
-      add('hr');add('h4','Selected audio clip')
-      add('p',c.name || 'Narration')
-      gain('Clip volume',c)
-      fade(c)
-      action('Silence selected range',()=>mutate(()=>{
-        if(first==null || last==null || last<=first) throw Error('Set the range start and end first.')
-        silence(edit,first,last)
-        first=last=null
-      }),'silence')
-      add('p','Split, trim or delete narration independently. Drag a clip into a gap to change its timing.')
-    }
   } else {
     add('h3','Overlay')
     if(!c) {
@@ -1013,16 +1075,16 @@ document.addEventListener('keydown',e=>{
 })
 $('export').onclick=()=>{
   preview.pause()
-  during('Choose where to save the WebM video…',async()=>{
+  during('Choose where to save the video…',async()=>{
     await saveQueue
     const controller=new AbortController()
     $('cancelExport').onclick=()=>controller.abort()
     try {
       const file=await exportTake(take,edit,edit.changed,controller.signal,fraction=>{
         $('cancelExport').hidden=fraction==null
-        $('message').textContent=fraction==null?'Copying original video…':'Exporting video… '+Math.floor(fraction*100)+'%'
-      },Number($('exportQuality').value),$('exportMode').value)
-      if(file) notify('Exported '+file.video+' and '+file.markers+'.')
+        $('message').textContent=fraction==='mp4'?'Converting to MP4…':fraction==null?'Copying original video…':'Exporting video… '+Math.floor(fraction*100)+'%'
+      },Number($('exportQuality').value),$('exportMode').value,$('exportMarkers').checked)
+      if(file) notify('Exported '+file.video+(file.markers?' and '+file.markers:'')+'.')
     } finally { $('cancelExport').hidden=true }
   })
 }

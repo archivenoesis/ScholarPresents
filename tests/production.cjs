@@ -234,6 +234,7 @@ async function run() {
     await click('export')
     await idle()
     assert(fs.existsSync(output))
+    assert(!fs.existsSync(path.join(temp,'presentation.markers.json')))
     await page.locator('.marker').first().click()
     await click('historyButton')
     await page.locator('.takeRow .outline').first().click()

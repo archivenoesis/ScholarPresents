@@ -7,6 +7,22 @@ export const shapes=[
 ]
 export const shapeOf=pose=>pose.shape || (pose.circle?'circle':'box')
 
+// Keep thickness in pixels at 720p so all output sizes have the same proportions.
+export function cameraBorder(width,color) {
+  return {
+    borderWidth:Number.isFinite(width)?clamp(width,0,18):3.5,
+    borderColor:/^#[a-f0-9]{6}$/i.test(color)?color:'#ffffff'
+  }
+}
+
+export function strokeCamera(ctx,{borderWidth,borderColor}) {
+  if(!borderWidth) return
+  // The current path also clips the video, so only half the stroke is visible.
+  ctx.lineWidth=2*borderWidth*ctx.canvas.width/1280
+  ctx.strokeStyle=borderColor
+  ctx.stroke()
+}
+
 // The same centered outline is used for thumbnails, live capture,
 // preview and the export worker. All masks fit the editable 4:3 source.
 export function cameraOutline(ctx,shape,w,h,frame) {

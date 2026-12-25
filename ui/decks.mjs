@@ -95,7 +95,15 @@ export async function openDeck(file) {
   const cache = new Map()
   return {
     ...source, name: file.name,
-    async slide(n, width=1280) {
+    groupSteps(groups) {
+      if(!groups || groups.flat().length!==source.count) return
+      this.groups=groups
+      this.count=groups.length
+    },
+    // Use the complete build for thumbnails and for animation-off recording.
+    poster(n) {return this.groups?.[n-1].at(-1).page??n},
+    slide(n,width=1280) {return this.frame(this.poster(n),width)},
+    async frame(n, width) {
       const key=n+":"+width
       if (!cache.has(key)) {
         if (cache.size >= 6) cache.delete(cache.keys().next().value)
@@ -104,6 +112,7 @@ export async function openDeck(file) {
       return cache.get(key)
     },
     async thumbnail(n,width) {
+      n=this.poster(n)
       return cache.get(n+":"+width) ?? source.render(n, 320)
     }
   }

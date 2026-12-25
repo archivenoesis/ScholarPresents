@@ -1,5 +1,7 @@
 import { $, label, notify } from './common.mjs'
-import { cameraBox,cameraOutline,shapes } from '/shared/model.mjs'
+import { cameraBox,cameraOutline,shapes,cameraBorder,strokeCamera } from '/shared/model.mjs'
+import { borderControls } from './camera-border.mjs'
+import { detectPicture, fitChoices, pictureRatio, fillHeight } from '/shared/camera-fit.mjs'
 import { shapePicker } from './shape-picker.mjs'
 
 const camera = document.createElement('video')
@@ -49,6 +51,7 @@ function disconnect(kind) {
   streams[kind] = null
   if (kind === 'video') {
     camera.srcObject = null
+    resetFit()
     overlay.hidden = true
     $('cameraInfo').textContent='Actual detail depends on your webcam.'
   } else {
@@ -142,6 +145,8 @@ async function openDevice(kind) {
       camera.srcObject = stream
       await camera.play()
       if(token!==generation || streams.video!==stream) return
+      fit.value=deviceFits.get(select.value)||'auto'
+      resetFit()
       const name=stream.getVideoTracks()[0].label || 'Webcam'
       $('cameraInfo').textContent=name+' · '+camera.videoWidth+' × '+camera.videoHeight
       overlay.hidden = false
@@ -266,9 +271,48 @@ document.addEventListener('keydown', e => {
 })
 
 let box
+const fit=$('cameraFit')
+const deviceFits=new Map()
+for(const [value,name] of fitChoices) fit.add(new Option(name,value))
+const probe=new OffscreenCanvas(192,108).getContext('2d',{willReadFrequently:true})
+let lastProbe=-Infinity,lastAspect,detected,pending
+function resetFit() {
+  lastProbe=-Infinity
+  lastAspect=detected=pending=undefined
+  $('fitStatus').textContent=''
+}
+fit.onchange=()=>{
+  deviceFits.set($('videoInput').value,fit.value)
+  resetFit()
+}
+function cameraRatio() {
+  const aspect=camera.videoWidth/camera.videoHeight
+  if(!Number.isFinite(aspect) || aspect<=0) return 4/3
+  if(lastAspect!==aspect) {resetFit();lastAspect=aspect}
+  const now=performance.now()
+  if(fit.value==='auto' && now-lastProbe>=350) {
+    lastProbe=now
+    probe.drawImage(camera,0,0,192,108)
+    const ratio=detectPicture(probe.getImageData(0,0,192,108).data,192,108,aspect)
+    // Require a second matching sample before changing an established crop.
+    if(ratio!=null) {
+      if(detected==null || Math.abs(ratio-pending)<.025) {
+        if(detected==null || Math.abs(ratio-detected)>.025) detected=ratio
+        pending=undefined
+      } else pending=ratio
+    }
+    $('fitStatus').textContent=detected<Math.min(aspect,4/3)?'Black side bars cropped':''
+  }
+  return pictureRatio(fit.value,detected,aspect)
+}
 for(const [key,name] of shapes) $('shape').add(new Option(name,key))
 if(shapes.some(([value])=>value===localStorage.cameraShape)) $('shape').value=localStorage.cameraShape
 shapePicker($('shape'))
+const border=cameraBorder(Number(localStorage.borderWidth),localStorage.borderColor)
+$('shape').closest('label').nextElementSibling.after(borderControls('camera',border,(key,value)=>{
+  border[key]=value
+  localStorage[key]=value
+}))
 $('cameraQuality').value=localStorage.cameraQuality || '480'
 $('cameraQuality').onchange=()=>{
   localStorage.cameraQuality=$('cameraQuality').value
@@ -349,32 +393,34 @@ export function updateMeter() {
 }
 
 export function cameraState() {
-  return { ...box,shape:shape(),circle:shape()==='circle',mirror:$('mirror').checked,visible:!!streams.video && camera.readyState>=2 }
+  const visible=!!streams.video && camera.readyState>=2
+  const nativeRatio=visible?Math.min(4/3,camera.videoWidth/camera.videoHeight):4/3
+  return { ...box,...border,shape:shape(),circle:shape()==='circle',mirror:$('mirror').checked,visible,
+    nativeRatio,pictureRatio:visible?cameraRatio():4/3 }
 }
 
 // Keep the centered 4:3 source so the editor can change the crop and mirror.
 export function captureCamera(c,visible) {
   const {width,height}=c.canvas
   if (!visible) { c.fillStyle='black'; c.fillRect(0,0,width,height); return }
-  const scale = Math.max(width / camera.videoWidth,height / camera.videoHeight)
-  const w = camera.videoWidth*scale, h = camera.videoHeight*scale
-  c.drawImage(camera,(width-w)/2,(height-h)/2,w,h)
+  // Keep all the vertical detail. True portrait sources are centered in
+  // the editable 4:3 track and cropped by their recorded ratio on playback.
+  const w=height*camera.videoWidth/camera.videoHeight
+  if(w<width) {c.fillStyle='black';c.fillRect(0,0,width,height)}
+  c.drawImage(camera,(width-w)/2,0,w,height)
 }
 
 export function composite(c) {
   if (!streams.video || camera.readyState < 2) return
   const x = box.x * c.canvas.width, y = box.y * c.canvas.height
   const w = box.width * c.canvas.width, h = box.height * c.canvas.height
-  const scale = Math.max(w / camera.videoWidth, h / camera.videoHeight)
-  const dw = camera.videoWidth * scale, dh = camera.videoHeight * scale
+  const dh=fillHeight(w,h,cameraRatio()),dw=dh*camera.videoWidth/camera.videoHeight
   c.save()
   c.translate(x + w/2, y + h/2)
   if ($('mirror').checked) c.scale(-1,1)
   cameraOutline(c,shape(),w,h,c.canvas.width)
   c.clip()
   c.drawImage(camera,-dw/2,-dh/2,dw,dh)
-  c.lineWidth = 7*c.canvas.width/1280
-  c.strokeStyle = 'white'
-  c.stroke()
+  strokeCamera(c,border)
   c.restore()
 }

@@ -19,6 +19,8 @@ export function* videoRanges(edit,take) {
     const points=[...edges].sort((a,b)=>a-b)
     const recording=clip.slide && !clip.file && layerData(take,clip)
     const original=recording && !(clip.camera??edit.camera) && !(clip.cameraShape??edit.cameraShape)
+      && (clip.borderWidth??edit.borderWidth)==null && (clip.borderColor??edit.borderColor)==null
+      && !(clip.cameraFit??edit.cameraFit)
       && !(clip.hideCamera??edit.hideCamera)
     for(let j=1;j<points.length;j++) {
       const from=points[j-1],to=points[j]
@@ -27,7 +29,7 @@ export function* videoRanges(edit,take) {
       const copy=!!original && to<=transition && !active.length
       // A still picture can be held until the next visual change. Keep
       // moving layers and both sides of every transition at full cadence.
-      const still=!!recording && to<=transition && !clip.media?.some(m=>m.type==='video')
+      const still=!!recording && to<=transition && !clip.media?.some(m=>m.type==='video'||m.step)
         && active.every(c=>c.type==='image' && !c.fade)
       yield {clip,from,to,copy,still,offset:sourceTime(clip,from),
         file:clip.version?clip.version+'.webm':null}
