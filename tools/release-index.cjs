@@ -1,6 +1,5 @@
 // Build a public, credential-free index for the desktop app and download page.
 // Keep Windows pinned to the release designated "latest" on GitHub.
-const {readFileSync}=require('node:fs')
 const {platforms,latestRelease}=require('../desktop/updates.cjs')
 
 function releaseIndex(releases,windowsTag) {
@@ -17,8 +16,23 @@ function releaseIndex(releases,windowsTag) {
   })
 }
 
-if(require.main===module) {
-  const pages=JSON.parse(readFileSync(0,'utf8'))
-  console.log(JSON.stringify(releaseIndex(pages.flat(),process.argv[2])))
+async function publishedIndex(request=fetch) {
+  const base='https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY+'/releases'
+  async function get(path) {
+    const response=await request(base+path,{redirect:'error',signal:AbortSignal.timeout(30000),
+      headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'}})
+    if(!response.ok) throw Error('GitHub releases returned HTTP '+response.status)
+    return response.json()
+  }
+  const latest=await get('/latest')
+  const releases=[]
+  for(let page=1;;page++) {
+    const batch=await get('?per_page=100&page='+page)
+    releases.push(...batch)
+    if(batch.length<100) break
+  }
+  return releaseIndex(releases,latest.tag_name)
 }
+if(require.main===module) publishedIndex().then(index=>console.log(JSON.stringify(index)))
 module.exports=releaseIndex
+module.exports.publishedIndex=publishedIndex

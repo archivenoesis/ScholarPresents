@@ -13,6 +13,19 @@ const platformRelease=(platform,version='8.0.0')=>{
 const releases=Object.keys(updates.platforms).map(p=>platformRelease(p))
 const index=releaseIndex(releases,'v8.0.0')
 
+test('the deployment reads paginated release metadata and fails on a GitHub error',async()=>{
+  const paths=[]
+  const published=await releaseIndex.publishedIndex(async url=>{
+    paths.push(url.split('/releases')[1])
+    if(url.endsWith('/latest')) return Response.json(releases[0])
+    if(url.endsWith('page=1')) return Response.json([releases[0],...Array(99).fill({draft:true})])
+    return Response.json(releases.slice(1))
+  })
+  assert.deepEqual(paths,['/latest','?per_page=100&page=1','?per_page=100&page=2'])
+  assert.deepEqual(published,index)
+  await assert.rejects(releaseIndex.publishedIndex(async()=>new Response(null,{status:503})),/HTTP 503/)
+})
+
 test('the site pins Windows latest, selects stable platform tags and publishes only file metadata',()=>{
   const list=[...releases,platformRelease('win32','9.0.0'),platformRelease('linux','8.2.0'),
     {...platformRelease('linux','8.10.0'),body:'notes',assets:[asset('other'),...releases[1].assets]},
