@@ -155,9 +155,11 @@ export class Preview {
     for (const node of this.media.values()) node.used=false
     const oldClock=this.clock
     this.clock=null
+    // scene() holds the last video frame just before the timeline end.
+    // Audio stops at the actual end, even if the source has a longer tail.
     for (const c of this.sound) {
-      if (!contains(c,s.t)) continue
-      this.followAudio(this.element(c.audioKey,c.file,true),c,s.t)
+      if (this.time>=this.length || !contains(c,this.time)) continue
+      this.followAudio(this.element(c.audioKey,c.file,true),c,this.time)
     }
     if(!this.clock) this.waitingForAudio=false
     else if(this.clock.node!==oldClock?.node || this.clock.node.seeking) this.waitingForAudio=true

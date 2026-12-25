@@ -163,6 +163,29 @@ async function run() {
       delete window.testVoice
     })
     console.log('Editor follows narration without audio interruptions',timing)
+    // A recording can include a fraction of a packet past the last frame.
+    // Simulate a late audio clock deterministically on a shortened timeline.
+    const tail=await page.evaluate(async take=>{
+      const {Preview}=await import('./preview.mjs')
+      const {newEdit}=await import('/shared/timeline.mjs')
+      const edit=newEdit(take,[[take.duration-.35,take.duration]])
+      const player=new Preview(take,()=>{},document.createElement('canvas'))
+      try {
+        player.change(edit)
+        const node=player.element(player.sound[0].audioKey,undefined,true)
+        const clock={time:player.length+.025,seeks:0}
+        Object.defineProperty(node,'currentTime',{
+          get(){return clock.time},
+          set(value){clock.time=value;clock.seeks++}
+        })
+        player.seek(player.length)
+        await new Promise(requestAnimationFrame)
+        return {seeks:clock.seeks,stopped:node.paused,length:player.length}
+      } finally {player.close()}
+    },project)
+    assert(Math.abs(tail.length-(project.duration-.35))<.001)
+    assert(tail.stopped)
+    assert.equal(tail.seeks,0,'Holding the final frame must leave narration stopped without seeking')
     for (let i=0; i<project.markers.length; i++) {
       await page.locator('.marker').nth(i).click()
       await wait(120)

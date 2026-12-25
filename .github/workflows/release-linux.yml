@@ -1,7 +1,8 @@
 name: Release Linux
 on:
   push:
-    tags: ['v*.*.*']
+    # The 0.6.1 patch is Windows-only.
+    tags: ['v*.*.*', '!v0.6.1']
   workflow_dispatch:
     inputs:
       tag_name:
