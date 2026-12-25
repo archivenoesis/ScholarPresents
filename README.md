@@ -212,7 +212,9 @@ The Electron renderer runs sandboxed with context isolation. The preload exposes
 
 **Upgrading from 0.4.2 or earlier?** Install 0.5.0 once to get the new updater. Keep your existing projects in place.
 
-Installed builds check GitHub for stable releases shortly after startup. You can also choose **Check for updates** on Home or use the circular arrows in Studio. This check sends no decks, notes or recordings.
+Installed builds check for stable releases shortly after startup. You can also choose **Check for updates** on Home or use the circular arrows in Studio. Checks read public version and file information only. They send no decks, notes or recordings and do not request installers.
+
+The app checks the download site's `updates.json` first. If the site is unavailable, it checks the GitHub releases API. If GitHub limits requests, the dialog shows when the app can retry the API. **Check again** can still use the site in the meantime. In version 0.7.0 and earlier, choose **Release notes** to check the published version manually if the API is unavailable.
 
 On Windows and Debian-based Linux, select **Download update**. Close the dialog to keep working while the download runs. Reopen it to see progress or select **Restart to update** after verification. Windows can also apply a downloaded update on normal exit. Linux may ask for administrator approval. Finish recording or exporting before restarting.
 
@@ -256,7 +258,9 @@ To retry just one OS, open its workflow in Actions, choose **Run workflow** on *
 
 Each release includes `SHA256SUMS.txt`. Only Windows sets GitHub’s latest release. Update the versioned macOS and Linux links in `docs/index.html` and this guide as each installer becomes available.
 
-The [Publish installer page workflow](.github/workflows/pages.yml) deploys the static download page and logo through GitHub Actions when the page or workflow changes on `main`. In **Settings → Pages**, set **Source** to **GitHub Actions**. To deploy manually, choose **Actions → Publish installer page → Run workflow** on `main`. The installer stays in GitHub Releases.
+The [Publish installer page workflow](.github/workflows/pages.yml) deploys the download page and generates `updates.json` from published GitHub releases after successful platform workflows and changes to the page or its generator on `main`. It follows GitHub's latest Windows release and the newest stable Linux and macOS versions. Installers stay in GitHub Releases.
+
+In **Settings → Pages**, set **Source** to **GitHub Actions**. After a manual release, a withdrawn version or a failed page deployment, choose **Actions → Publish installer page → Run workflow** on `main`. Verify [updates.json](https://archivenoesis.github.io/ScholarPresents/updates.json) lists the expected tags. The previous index remains visible until a deployment succeeds.
 
 Before public distribution, confirm the project license and publisher, configure signing if desired, and verify the installer on a clean Windows machine. Check a real webcam and microphone, a longer recording, pause and resume, playback outside the editor, and Office conversion with the fonts you use. Test without LibreOffice to confirm the PDF fallback message.
 

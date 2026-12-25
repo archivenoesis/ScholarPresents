@@ -6,6 +6,11 @@ on:
     paths:
       - 'docs/**'
       - '.github/workflows/pages.yml'
+      - 'tools/release-index.cjs'
+      - 'desktop/updates.cjs'
+  workflow_run:
+    workflows: [Release Windows, Release Linux, Release macOS]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -31,6 +36,15 @@ jobs:
           grep -Fq '/ScholarPresents-Linux-x64.deb' _site/index.html
           test "$(grep -c 'class="download"' _site/index.html)" = 3
           grep -Fq 'https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe' _site/index.html
+      - name: Index published installers for update checks
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          latest=$(gh api "$releases/latest" --jq .tag_name)
+          gh api "$releases?per_page=100" --paginate --slurp |
+            node tools/release-index.cjs "$latest" > _site/updates.json
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

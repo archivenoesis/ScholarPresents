@@ -61,7 +61,7 @@ async function check() {
   $('updateAgain').hidden=$('downloadUpdate').hidden=$('restartUpdate').hidden=true
   $('updateProgress').hidden=true
   $('updateLoading').hidden=false
-  $('updateStatus').textContent='Checking GitHub…'
+  $('updateStatus').textContent='Checking for updates…'
   $('updateDetail').textContent='Only the public release information is requested.'
   $('availableVersion').textContent='Checking…'
   try {

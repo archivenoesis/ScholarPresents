@@ -59,10 +59,12 @@ async function run() {
     await page.waitForSelector('#record:enabled')
     lib=path.join(temp,'ScholarPresents','Projects','Beyond the Horizon')
     await app.evaluate(({shell})=>{
-      global.testUpdates.checkUpdates=async()=>global.testUpdates.releaseInfo({
-        tag_name:'v9.0.1',assets:[{name:global.testUpdates.installer,size:123,state:'uploaded'},
+      const check=global.testUpdates.createChecker()
+      global.testUpdates.checkUpdates=()=>check(async url=>url.endsWith('/updates.json') && global.siteOnline?
+        Response.json([{
+        tag_name:global.testUpdates.prefix+'v9.0.1',assets:[{name:global.testUpdates.installer,size:123,state:'uploaded'},
           {name:global.testUpdates.feed,size:200,state:'uploaded'}]
-      })
+        }]):new Response(null,{status:429}))
       global.testUpdates.createUpdater=()=>({
         on(){},setFeedURL(){},
         async checkForUpdates(){return {isUpdateAvailable:true,updateInfo:{version:'9.0.1',
@@ -73,6 +75,11 @@ async function run() {
       shell.openExternal=async url=>{global.requestedUpdate=url}
     })
     await click('checkUpdates')
+    await page.waitForSelector('#updateAgain:enabled')
+    assert.match(await loc('updateDetail').textContent(),/Try again after .*Release notes/)
+    assert(await loc('downloadUpdate').isHidden())
+    await app.evaluate(()=>{global.siteOnline=true})
+    await click('updateAgain')
     await page.waitForSelector('#downloadUpdate')
     const check=await app.evaluateHandle(()=>global.testUpdates.checkUpdates)
     await click('closeUpdates')

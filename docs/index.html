@@ -97,7 +97,7 @@ footer{border-top:1px solid #e4e0ef}
 <script>
 // A delayed platform build should leave the last working download available.
 const repo='archivenoesis/ScholarPresents'
-fetch('https://api.github.com/repos/'+repo+'/releases?per_page=50')
+fetch('./updates.json')
   .then(response=>response.ok?response.json():[])
   .then(releases=>{
     for(const link of document.querySelectorAll('[data-installer]')) {
