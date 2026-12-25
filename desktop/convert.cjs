@@ -4,37 +4,59 @@ const { promisify } = require('node:util')
 const { pathToFileURL } = require('node:url')
 const path = require('node:path')
 const os = require('node:os')
-const {createHash}=require('node:crypto')
+const {createHash,randomUUID}=require('node:crypto')
 const {createReadStream}=require('node:fs')
 
-// Use a verified project PDF for repeat imports in this session. Never
-// reuse notes, media settings or recordings from that project.
-const conversions=new Map()
+// Keep only hashes and project IDs in the local index. Resolve the PDF
+// through the current library, including after a restart or folder rename.
 const digest=data=>createHash('sha256').update(data).digest('hex')
 async function sourceKey(file,ext) {
   const hash=createHash('sha256')
-  for await(const chunk of createReadStream(file)) hash.update(chunk)
+  for await(const chunk of createReadStream(file,{highWaterMark:1024*1024})) hash.update(chunk)
   return ext+':'+hash.digest('hex')
 }
-function rememberConversion(deck,dir) {
-  if(!deck.conversionKey) return
-  conversions.set(deck.conversionKey,{file:path.join(dir,'deck.pdf'),digest:digest(deck.pdf)})
-  if(conversions.size>32) conversions.delete(conversions.keys().next().value)
-}
-async function readPowerPoint(file,ext) {
-  const key=await sourceKey(file,ext)
-  const cached=conversions.get(key)
-  if(cached) {
+function conversionCache(dir,workspace) {
+  const index=path.join(dir,'powerpoint-conversions.json')
+  let entries
+  async function load() {
+    if(entries) return
     try {
-      const stat=await fs.lstat(cached.file)
-      if(stat.isFile() && stat.size<=256*1024**2) {
-        const pdf=await fs.readFile(cached.file)
-        if(digest(pdf)===cached.digest) return {pdf,conversionKey:key}
-      }
-    } catch { /* The previous project may have been moved or deleted. */ }
-    conversions.delete(key)
+      entries=new Map(JSON.parse(await fs.readFile(index,'utf8')).slice(-32))
+    } catch {entries=new Map()}
   }
-  return {pdf:await officePdf(file),conversionKey:key}
+  return {
+    async lookup(key) {
+      await load()
+      const cached=entries.get(key)
+      if(!cached) return
+      try {
+        const folder=workspace(cached.id)
+        const file=path.join(folder,'deck.pdf')
+        const [parent,stat]=await Promise.all([fs.lstat(folder),fs.lstat(file)])
+        if(parent.isDirectory() && stat.isFile() && stat.size<=256*1024**2) {
+          const pdf=await fs.readFile(file)
+          if(digest(pdf)===cached.digest) return pdf
+        }
+      } catch { /* A removed or unavailable project is a normal cache miss. */ }
+      entries.delete(key)
+    },
+    async remember(deck,id) {
+      const key=deck.conversionKey
+      if(!key) return
+      await load()
+      entries.delete(key)
+      entries.set(key,{id,digest:digest(deck.pdf)})
+      if(entries.size>32) entries.delete(entries.keys().next().value)
+      const tmp=path.join(dir,randomUUID()+'.tmp')
+      try {
+        await fs.writeFile(tmp,JSON.stringify([...entries]),{flag:'wx'})
+        await fs.rename(tmp,index)
+      } catch {
+        // A cache write must never prevent opening a saved presentation.
+        await fs.unlink(tmp).catch(()=>{})
+      }
+    }
+  }
 }
 
 async function findOffice() {
@@ -70,9 +92,10 @@ async function officePdf(file, text=false) {
     await fs.mkdir(path.join(profile, 'user'), { recursive: true })
     await fs.writeFile(path.join(profile, 'user', 'registrymodifications.xcu'), settings)
     await fs.copyFile(file, source)
-    // A headless slide conversion doesn't need to initialize GPU compute
-    // or the interactive Skia renderer. Scope this to the PDF subprocess.
-    const env=text?process.env:{...process.env,SAL_DISABLE_OPENCL:'1',SAL_DISABLESKIA:'1'}
+    // A fresh, isolated profile would otherwise register the bundled Office
+    // extensions on every import. Impress has built-in PPT and PDF filters.
+    const env=text?process.env:{...process.env,SAL_DISABLE_OPENCL:'1',SAL_DISABLESKIA:'1',
+      DISABLE_EXTENSION_SYNCHRONIZATION:'1'}
     await promisify(execFile)(office, [
       '-env:UserInstallation=' + pathToFileURL(profile).href, '--headless', '--norestore', '--nologo',
       '--nodefault', '--nofirststartwizard', '--convert-to', text?'txt:Text (encoded):UTF8':'pdf:impress_pdf_Export',
@@ -89,15 +112,21 @@ async function officePdf(file, text=false) {
   }
 }
 
-async function readDeck(file) {
+async function readDeck(file,cache) {
   const ext = path.extname(file).toLowerCase()
   const { size } = await fs.stat(file)
   if (size > (ext === '.html' ? 2 : 256) * 1024 ** 2) throw Error('This deck exceeds the import limit (256 MB, or 2 MB for HTML).')
   const name = path.basename(file)
   if (ext === '.html') return { name, html: await fs.readFile(file, 'utf8') }
   if (ext === '.pdf') return { name, pdf: await fs.readFile(file) }
-  if (['.ppt', '.pptx'].includes(ext)) return {name,...await readPowerPoint(file,ext)}
+  if (['.ppt', '.pptx'].includes(ext)) {
+    const scan=ext==='.pptx' ? require('./powerpoint.cjs').scanSlides(file).catch(()=>null) : null
+    const conversionKey=await sourceKey(file,ext)
+    const cached=await cache?.lookup(conversionKey)
+    const pdf=cached??await officePdf(file)
+    return {name,pdf,conversionKey,scan:await scan}
+  }
   throw Error('Choose a PDF, PPT, PPTX or HTML deck.')
 }
 
-module.exports = { readDeck,rememberConversion,wordText:file=>officePdf(file,true) }
+module.exports = { readDeck,conversionCache,wordText:file=>officePdf(file,true) }

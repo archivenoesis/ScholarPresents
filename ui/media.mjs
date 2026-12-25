@@ -48,10 +48,8 @@ export class Recording {
   slides=new Set()
   layers={ camera:[], peaks:[] }
   last=-1
-  constructor(canvas, audioTrack, onError, height=480, mediaForSlide=()=>[], playback=()=>[], source) {
-    this.source=source
-    this.playback=playback
-    this.mediaForSlide=mediaForSlide
+  constructor(canvas, audioTrack, onError, height, media) {
+    this.media=media
     this.layers.height=canvas.height
     this.layers.cameraHeight=height
     this.main=new Capture(canvas)
@@ -93,30 +91,40 @@ export class Recording {
     const switched=lastPose?.visible!==pose.visible
     const changed=index!==this.markers.at(-1)?.slide
     if(changed) {
-      this.animated=this.mediaForSlide(index).some(item=>item.type==='video')
-      this.steps=this.mediaForSlide(index).filter(item=>item.step)
+      this.animated=this.media.items().some(item=>item.type==='video')
+      this.steps=this.media.items().filter(item=>item.step)
     }
-    const states=this.animated?this.playback():null
+    const states=this.animated?this.media.playback():null
     const controlChange=states?.some(state=>state.playing!==this.layers.playback?.[state.file]?.at(-1)?.playing)
     const local=changed?0:t-this.markers.at(-1).time
-    const stepMotion=this.steps.some(({step})=>local>=step.at && local<=step.at+step.fade+.08)
+    const cue=this.media.stepCue()
+    const clicked=cue && (changed || cue!==this.lastCue)
+    const stepMotion=cue ? clicked || t-this.cueTime<=cue.fade+.08 :
+      this.steps.some(({step})=>local>=step.at && local<=step.at+step.fade+.08)
     const motion=pose.visible || stepMotion || states?.some(state=>state.playing || this.seeks.get(state.file)!==state.seekVersion)
-    if (!force && !changed && !switched && !controlChange &&
+    if (!force && !changed && !switched && !controlChange && !clicked &&
         (t-this.last<(motion ? .035 : .5) || this.pending.size>=5)) return
     this.last=t
+    if(clicked) {
+      this.layers.playback??={}
+      this.layers.playback.steps??=[]
+      this.layers.playback.steps.push({time:t,...cue})
+      this.lastCue=cue
+      this.cueTime=t
+    }
     if (changed) {
       mark(this.markers,index,t)
       if (!this.slides.has(index)) {
         this.slides.add(index)
         this.track(storeSlide(index,slide))
-        const items=this.mediaForSlide(index)
+        const items=this.media.items()
         if(items.length) {
           this.layers.media??={}
           this.layers.media[index]=structuredClone(items)
           if(this.copyMedia) for(const [i,item] of items.entries()) {
             if(item.step) {
               const saved=this.layers.media[index][i]
-              this.track(storeSlide(index,this.source(item),true).then(file=>{saved.file=file}))
+              this.track(storeSlide(index,this.media.source(item),true).then(file=>{saved.file=file}))
             } else this.track(studio.copySlideMedia(item.file))
           }
         }

@@ -1,12 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {newEdit,prepareSlideTracks,visitMarkers,mergeTrack,audioParts,duration} from '../shared/timeline.mjs'
-import {visibleItems,stepImage} from '../shared/slide-steps.mjs'
+import {visibleItems,stepImage,recordedItems} from '../shared/slide-steps.mjs'
 import {slideFile} from '../shared/versions.mjs'
 import {soundPlan} from '../shared/export-plan.mjs'
 
 const groups=[[1,2,3],[4,5,6],[7,8]].map(g=>g.map((page,i)=>({page,at:i,fade:.25})))
 const recording={layers:{camera:[]},cuts:[],duration:9,markers:[0,2,3,5,6,7,8].map((time,i)=>({time,slide:i+1}))}
+
+test('on-click images wait indefinitely, fade only on command and follow the source clock on each visit',()=>{
+  const media=['a','b','c'].map((name,i)=>({...stepImage(name,i,.2),manual:true}))
+  media.push({type:'image',file:'overlay'})
+  const playback={steps:[
+    {time:0,frame:0,fade:0},{time:4,frame:1,fade:.2},{time:5,frame:2,fade:0},
+    {time:6,frame:1,fade:0},{time:8,frame:0,fade:0},{time:9,frame:2,fade:0}
+  ]}
+  const at=(t,start=0)=>recordedItems({media,mediaStart:start},t,playback)
+  assert.equal(at(3.9)[0].file,'a')
+  assert.deepEqual(at(4.1).map(i=>i.file),['a','b','overlay'])
+  assert(Math.abs(at(4.1)[1].alpha-.5)<.00001)
+  assert.equal(at(5)[0].file,'c')
+  assert.equal(at(6)[0].file,'b')
+  assert.equal(at(7.9,7)[0].file,'a')
+  assert.equal(at(8.1,8)[0].file,'a')
+  assert.equal(at(12,8)[0].file,'c')
+})
 
 test('a recording made before step detection keeps every image and its actual cue time',()=>{
   const edit=newEdit(recording,[],groups)

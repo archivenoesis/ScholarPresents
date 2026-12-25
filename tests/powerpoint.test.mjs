@@ -4,7 +4,9 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
-import {extractVideos} from '../desktop/powerpoint.cjs'
+import {extractVideos,scanSlides} from '../desktop/powerpoint.cjs'
+import {conversionCache,readDeck} from '../desktop/convert.cjs'
+import {createHash} from 'node:crypto'
 
 const namespaces='xmlns:p="urn:p" xmlns:a="urn:a" xmlns:p14="urn:p14" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
 const picture=`<p:pic><p:nvPicPr><p:nvPr><a:videoFile r:link="video"/><p14:media r:embed="media"/></p:nvPr></p:nvPicPr>
@@ -32,6 +34,8 @@ async function fixture(t,{hidden=false,external=false,group=false}={}) {
 
 test('PPTX uses slide order, centered 4:3 placement and one movie per shape',async t=>{
   const {file,mediaDir}=await fixture(t)
+  assert.equal(await scanSlides(file),null)
+  await assert.rejects(fs.access(mediaDir))
   const {media,skipped}=await extractVideos(file,mediaDir,2)
   assert.equal(skipped,0)
   assert.deepEqual(Object.keys(media),['2'])
@@ -74,8 +78,36 @@ test('only explicitly timed step pages with matching ordered sections are groupe
     await fs.writeFile(file,zipSync(parts))
     return (await extractVideos(file,mediaDir,2,true)).groups
   }
-  assert.deepEqual(await inspect('rIdWBStep1','rIdWBStep2',[1,2]),[[{page:1,at:0,fade:0},{page:2,at:1.2,fade:.25}]])
+  const groups=await inspect('rIdWBStep1','rIdWBStep2',[1,2])
+  assert.deepEqual(groups,[[{page:1,at:0,fade:0},{page:2,at:1.2,fade:.25}]])
+  delete parts['ppt/media/clip.mp4']
+  delete parts['ppt/media/unreferenced.mp4']
+  await fs.writeFile(file,zipSync(parts))
+  assert.deepEqual(await scanSlides(file),{pageCount:2,embedded:{groups,media:{},skipped:0}})
   assert.equal(await inspect('first','movie',[1,2]),undefined)
   assert.equal(await inspect('rIdWBStep1','rIdWBStep2',[2,1]),undefined)
   assert.equal(await inspect('rIdWBStep1','rIdWBStep2',[1,2],false),undefined)
+})
+
+test('a repeat import verifies the PDF after restart and rejects changed or missing data',async t=>{
+  const {file}=await fixture(t)
+  const dir=path.dirname(file),project=path.join(dir,'project')
+  await fs.mkdir(project)
+  const workspace=id=>{assert.equal(id,'known');return project}
+  const fresh=()=>conversionCache(dir,workspace)
+  const key='.pptx:'+createHash('sha256').update(await fs.readFile(file)).digest('hex')
+  const pdf=Buffer.from('%PDF-1.7 test bytes')
+  const saved=path.join(project,'deck.pdf')
+  await fs.writeFile(saved,pdf)
+  await fresh().remember({conversionKey:key,pdf},'known')
+  const reopened=await readDeck(file,fresh())
+  assert.deepEqual(reopened.pdf,pdf)
+  assert.equal(reopened.conversionKey,key)
+  assert.equal(await fresh().lookup(key+'changed'),undefined)
+  await fs.writeFile(saved,Buffer.alloc(pdf.length))
+  assert.equal(await fresh().lookup(key),undefined)
+  await fs.unlink(saved)
+  assert.equal(await fresh().lookup(key),undefined)
+  await fs.writeFile(path.join(dir,'powerpoint-conversions.json'),'{')
+  assert.equal(await fresh().lookup(key),undefined)
 })

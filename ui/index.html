@@ -181,7 +181,10 @@
     </div>
     <div class="step">
       <button id="prev" class="square outline" title="Previous slide (←)" aria-label="Previous slide"><i data-lucide="chevron-left"></i></button>
-      <span id="position"></span>
+      <div class="slidePosition" aria-live="polite">
+        <span id="position"></span>
+        <span id="framePosition" hidden></span>
+      </div>
       <button id="next" class="square outline" title="Next slide (→)" aria-label="Next slide"><i data-lucide="chevron-right"></i></button>
     </div>
     <div class="dock">
@@ -225,10 +228,14 @@
   <div class="info"><strong id="motionTitle">PowerPoint animations</strong>
     <button class="square" id="motionClose" aria-label="Close"><i data-lucide="x"></i></button>
   </div>
-  <p>Timed animations play automatically when you record or present in focus mode. You still choose when to advance each slide.</p>
-  <p id="motionDetails">PowerPoint sets the pace for untimed clicks. Interactive triggers and transitions between slides may differ. The animated background is muted and replaces embedded video controls on that slide.</p>
+  <p id="motionHelp"></p>
+  <label id="motionModeLabel" hidden>Playback
+    <select id="motionMode"><option value="click">On click</option><option value="auto">Automatic</option></select>
+  </label>
+  <p id="motionDetails">PowerPoint effects that start together stay together. Automatic effects still play on their own. Shape triggers and complex timings may differ. Animated backgrounds are muted and replace embedded video controls.</p>
   <p id="motionStatus" role="status"></p>
   <div class="row">
+    <button id="motionPrepare" class="outline" hidden>Prepare click steps</button>
     <button id="motionPreview" class="outline" hidden><i data-lucide="play"></i>Replay slide</button>
     <button id="motionAction" class="primary">Prepare animations</button>
   </div>

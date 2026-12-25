@@ -31,6 +31,47 @@ function Get-PowerPoint {
   throw 'unavailable'
 }
 
+# CreateVideo flattens page clicks. Give each click a quiet interval on
+# the temporary copy, so the player can wait there for as long as needed.
+# Resolve "with previous" and "after previous" within each click first.
+function Set-ClickStops($slide) {
+  $sequence = $slide.TimeLine.MainSequence
+  $starts = New-Object 'Collections.Generic.List[double]'
+  $stops = New-Object 'Collections.Generic.List[double]'
+  $base = $end = 0.0
+  foreach($effect in $sequence) {
+    Check-Cancel
+    $timing = $effect.Timing
+    $trigger = [int]$timing.TriggerType
+    $duration = [double]$timing.Duration
+    $repeat = [double]$timing.RepeatCount
+    # Unknown triggers and indefinite loops need PowerPoint's own timing.
+    if($trigger -notin 1,2,3 -or $duration -lt 0 -or $repeat -lt 0) { return }
+    if($trigger -eq 1) {
+      $stops.Add([math]::Round($end + 0.25, 3))
+      $base = $end + 0.4
+    } elseif($trigger -eq 3) { $base = $end }
+    $start = $base + [double]$timing.TriggerDelayTime
+    $starts.Add($start)
+    if($timing.AutoReverse -eq -1) { $duration *= 2 }
+    $duration *= [math]::Max(1.0, $repeat)
+    if($timing.RepeatDuration -gt 0) { $duration = [double]$timing.RepeatDuration }
+    $end = [math]::Max($end, $start + $duration)
+  }
+  if(!$stops.Count -or $end -gt 3600) { return }
+  for($i = $starts.Count; $i -gt 0; $i--) {
+    Check-Cancel
+    $timing = $sequence.Item($i).Timing
+    $timing.TriggerType = 2
+    $timing.TriggerDelayTime = $starts[$i-1]
+  }
+  $slide.SlideShowTransition.EntryEffect = 0
+  $slide.SlideShowTransition.AdvanceOnTime = -1
+  $slide.SlideShowTransition.AdvanceTime = $end + 0.6
+  $stops.Add([math]::Round($end + 0.25, 3))
+  return $stops
+}
+
 $pp = $deck = $null
 try {
   $pp = Get-PowerPoint
@@ -63,8 +104,8 @@ try {
     $slide = $targets[$n]
     $slide.SlideShowTransition.Hidden = 0
     $output = Join-Path $dir "$n.mp4"
-    # PowerPoint uses the deck's timings and its own defaults for untimed
-    # clicks. Hide adjacent pages only on the temporary, read-only copy.
+    $stops = @(Set-ClickStops $slide)
+    if($stops.Count) { Write-Output ("stops $n " + (ConvertTo-Json -InputObject $stops -Compress)) }
     $deck.CreateVideo($output, $true, 5, 1080, 30, 90)
     $deadline = (Get-Date).AddMinutes(10)
     do {

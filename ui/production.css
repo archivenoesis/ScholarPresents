@@ -27,6 +27,7 @@
 .appending :is(#open,#library,#focus,#sample){display:none}
 .appending #takeBar{padding:3px 0}
 .appending .step{height:48px}
+.retaking .step:has(#framePosition:not([hidden])){display:flex;height:48px}
 #takeBar{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 0;font-size:13px}
 #takeBar span,dialog p,.takeRow small{color:var(--muted)}
 #leadChoice{display:flex;align-items:center;gap:7px}
@@ -41,7 +42,9 @@
 #motionDialog{width:min(450px,93vw)}
 #motionTitle{font-size:18px}
 #motionStatus{padding:12px 14px;background:var(--tint);color:#49369f;border-radius:9px}
-#motionDialog .row{justify-content:flex-end}
+#motionDialog .row{justify-content:flex-end;flex-wrap:wrap}
+#motionModeLabel{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+#motionMode{margin:0;width:60%}
 @media(max-width:1260px){#animations span{display:none}}
 @media(max-width:1150px){#takeHint{display:none}}
 #properties :is(#rerecord,#recordMore,#historyButton){width:100%;margin-top:6px}

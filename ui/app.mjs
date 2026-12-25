@@ -9,6 +9,7 @@ import { scriptDeck } from './scripts.mjs'
 import { notesFor } from './notes.mjs'
 import { configureLeadIn, playLeadIn } from './lead-in.mjs'
 import { animationControls } from './animations.mjs'
+import { frameLists } from './slide-frames.mjs'
 
 import './updates.mjs'
 import './storage.mjs'
@@ -22,9 +23,11 @@ const c = canvas.getContext('2d', { alpha: false })
 let deck, slide, index = 1, requested = 1, recording, retake
 let lastPainted, pageRequest=0
 const media=slideMedia(()=>{lastPainted=null;paint()})
+const lists=frameLists(media,go)
 const configureAnimations=animationControls(media,()=>index,async()=>{
   pageRequest++
   requested=index
+  lists.refresh()
   display(index,slide,await media.prepare(index))
   for(let n=1;n<=deck.count;n++) media.thumbnail(n)
 })
@@ -43,7 +46,7 @@ quality.onchange=async()=>{
     if(image) slide=image
     localStorage.recordHeight=quality.value
     resizeCanvas()
-    if(image && deck.groups) display(index,image,await media.prepare(index))
+    if(image && deck.groups) display(index,image,await media.prepare(index),media.frame)
     lastPainted=null
     paint()
   } catch(error) {quality.value=old;problem(error)}
@@ -52,6 +55,7 @@ function exitRetake(result) {
   const {finish}=retake
   retake=null
   media.restoreDeck()
+  navigation()
   lastPainted=null
   document.body.classList.remove('retaking','appending')
   $('takeBar').hidden=true
@@ -86,6 +90,7 @@ window.addEventListener('record-clip',async({detail})=>{
   $('record').disabled=false
   pageRequest++
   if(!detail.append) media.show(detail.bundle,detail.clip.slide,detail.image)
+  navigation()
   lastPainted=null
   focusMode(false)
   showStudio()
@@ -126,34 +131,66 @@ $('cam').addEventListener('click', paint)
 new MutationObserver(paint).observe($('overlay'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(()=>{if($('studio').hidden) media.hide();else paint()}).observe($('studio'), { attributes: true, attributeFilter: ['hidden'] })
 
-function display(n, image, bundle) {
-  media.show(bundle,n,image)
+function navigation() {
+  const single=!!retake?.image
+  const count=media.frameCount,frame=media.frame
+  const before=frame>0,after=frame+1<count
+  $('position').textContent=single?'Slide '+retake.clip.slide:deck?'Slide '+index+' of '+deck.count:''
+  $('framePosition').hidden=!count
+  $('framePosition').textContent=count?'Frame '+(frame+1)+' of '+count:''
+  $('prev').disabled=!before && (single || index<=1)
+  $('next').disabled=!after && (single || index>=deck?.count)
+  for(const [id,name,arrow] of [['prev',before?'Previous frame':'Previous slide','←'],['next',after?'Next frame':'Next slide','→']]) {
+    $(id).title=name+' ('+arrow+')'
+    $(id).setAttribute('aria-label',name)
+  }
+  canvas.classList.toggle('clickSteps',!!count)
+  if(!single) lists.highlight(index)
+}
+
+function display(n, image, bundle,target=0) {
+  media.show(bundle,n,image,target)
   lastPainted=null
   index = n
   slide = image
   notesFor(deck.notesKey,n)
   paint()
-  $('prev').disabled = n <= 1
-  $('next').disabled = n >= deck.count
-  $('position').textContent = 'Slide ' + n + ' of ' + deck.count
-  $('thumbs').querySelector('[aria-current]')?.removeAttribute('aria-current')
-  const item = $('thumbs').children[n-1]
+  $('thumbs').querySelector('.thumb[aria-current]')?.removeAttribute('aria-current')
+  const item = $('thumbs').children[n-1].querySelector('.thumb')
   item.setAttribute('aria-current', 'true')
   item.scrollIntoView({ block: 'nearest' })
+  navigation()
   if (n < deck.count) deck.slide(n+1,canvas.width).catch(() => {})
 }
 
-async function go(n) {
+function reveal(target,animate=false) {
+  if(!media.frameCount) return
+  media.chooseFrame(target,animate)
+  lastPainted=null
+  paint()
+  navigation()
+}
+function advance(direction) {
+  if(requested!==index && media.frames(requested)) return
+  const target=media.frame+direction
+  if(requested===index && target>=0 && target<media.frameCount) return reveal(target,true)
+  if(!retake?.image && requested+direction>=1 && requested+direction<=deck?.count)
+    go(requested+direction,direction<0?-1:0)
+}
+async function go(n,frame) {
   if (!deck || retake?.image) return
   const current = deck
   requested = clamp(n, 1, current.count)
   const target = requested,request=++pageRequest
-  if(target===index && slide.width===canvas.width) return
+  if(target===index && slide.width===canvas.width) {
+    if(frame!=null) reveal(frame<0?media.frameCount-1:frame)
+    return
+  }
   try {
     const image=await current.slide(target,canvas.width)
     if(request!==pageRequest) return
-    const bundle=await media.prepare(target)
-    if(current===deck && request===pageRequest) display(target,image,bundle)
+    const bundle=await media.prepare(target,frame)
+    if(current===deck && request===pageRequest) display(target,image,bundle,frame)
     else disposeSlide(bundle)
   } catch (error) {
     if (current === deck && target === requested) { requested = index; problem(error) }
@@ -191,7 +228,7 @@ function thumbnails(current) {
     }
     paintVisible()
   },{root,rootMargin:'180px 0px'})
-  for(const button of root.children) observer.observe(button)
+  for(const button of root.querySelectorAll('.thumb')) observer.observe(button)
 }
 
 async function load(file, sample = false, switchProject) {
@@ -211,6 +248,7 @@ async function load(file, sample = false, switchProject) {
   focusMode(false)
   pageRequest++
   thumbObserver?.disconnect()
+  lists.collapse()
   deck?.close()
   deck = current
   configureAnimations(file.powerPoint?file.notesKey:null,deck)
@@ -252,9 +290,13 @@ async function load(file, sample = false, switchProject) {
     thumb.width = 320
     thumb.height = 180
     button.append(number, thumb)
-    button.onclick = () => go(n)
-    $('thumbs').append(button)
+    button.onclick = () => go(n,0)
+    const entry=document.createElement('div')
+    entry.className='slideEntry'
+    entry.append(button)
+    $('thumbs').append(entry)
   }
+  lists.refresh()
   requested = 1
   showStudio()
   display(1,first,await media.prepare(1))
@@ -264,8 +306,18 @@ async function load(file, sample = false, switchProject) {
 }
 
 setupHome(load,()=>media.hide())
-$('prev').onclick = () => go(requested - 1)
-$('next').onclick = () => go(requested + 1)
+$('prev').onclick = () => advance(-1)
+$('next').onclick = () => advance(1)
+let slideClick
+canvas.onpointerdown=e=>{
+  slideClick=media.clickToAdvance && $('mediaBox').hidden ? {x:e.clientX,y:e.clientY} : null
+}
+canvas.onclick=e=>{
+  if(!slideClick || !$('mediaBox').hidden || !media.clickToAdvance) return
+  if(Math.hypot(e.clientX-slideClick.x,e.clientY-slideClick.y)<6) advance(1)
+  slideClick=null
+}
+$('motionPreview').addEventListener('click',navigation)
 let nativeFullScreen=false
 function syncPresentation() {
   media.present(nativeFullScreen || !!document.fullscreenElement || document.body.classList.contains('focus'))
@@ -325,6 +377,7 @@ $('record').onclick = () => {
   return during('Starting recorder…', async () => {
     await devicesReady()
     await media.rewind()
+    navigation()
     if(!await countdown(retake && retake.clip?.start!==0 && +$('leadSeconds').value)) return
     if(retake && !await playLeadIn(retake)) return
     const take = new Recording(canvas, await audioTrack(), async error => {
@@ -334,7 +387,7 @@ $('record').onclick = () => {
       await take.cancel()
       controls()
       problem(error)
-    },Number($('cameraQuality').value),media.items,media.playback,media.source)
+    },Number($('cameraQuality').value),media)
     if(deck?.groups) take.layers.groupedSlides=true
     paint()
     await take.start(deck?.name||retake.take.name,retake?.clip?.slide || index,retake?.image || slide,deck?.notesKey||retake?.take.notesKey,retake?.take.id,retake?.append)
@@ -353,10 +406,16 @@ document.addEventListener('keydown', event => {
     if (key === ' ') { event.preventDefault(); playPause() }
     return
   }
-  if (key === 'ArrowRight' || key === 'PageDown') go(requested + 1)
-  if (key === 'ArrowLeft' || key === 'PageUp') go(requested - 1)
-  if (key === 'Home') go(1)
-  if (key === 'End' && deck) go(deck.count)
+  if (['ArrowRight','ArrowLeft','ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(key)) {
+    event.preventDefault()
+    if(key==='Home') go(1,0)
+    else if(key==='End' && deck) go(deck.count,-1)
+    else advance(key==='ArrowRight' || key==='ArrowDown' || key==='PageDown'?1:-1)
+  }
+  if (key===' ' && !recording && media.frameCount && !event.target.closest('button:focus-visible')) {
+    event.preventDefault()
+    if(!event.repeat) advance(1)
+  }
   if (key === 'f' && !retake) $('focus').click()
   if (key === 'Escape') focusMode(false)
   if (key === ' ' && recording && !event.repeat) { event.preventDefault(); $('pause').click() }

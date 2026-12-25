@@ -26,19 +26,23 @@ async function prepareAnimations(file,folder,count,signal,progress) {
     if(signal.aborted) return null
     const source=path.join(dir,'slides'+path.extname(file))
     await fs.copyFile(file,source)
-    const pages=new Set()
+    const pages=new Set(),stops={}
     await new Promise((resolve,reject)=>{
       let error,done=false
       const child=execFile(exe,['-NoProfile','-NonInteractive','-Command',script],{
         windowsHide:true,timeout:3600000,
         env:{...process.env,SCHOLAR_MOTION_FILE:source,SCHOLAR_MOTION_DIR:dir,SCHOLAR_MOTION_COUNT:String(count)}
       },failure=>{
-        if(signal.aborted || (!failure && done)) resolve()
+        if(signal.aborted || (!failure && !error && done)) resolve()
         else reject(Error(errors[error]||errors.failed))
       })
       createInterface({input:child.stdout}).on('line',line=>{
         if(line==='done') done=true
         if(line.startsWith('error ')) error=line.slice(6)
+        const match=/^stops (\d+) (\[.*\])$/.exec(line)
+        if(match && pages.has(Number(match[1]))) {
+          try {stops[match[1]]=JSON.parse(match[2])} catch {error='failed'}
+        }
         if(!/^slide \d+$/.test(line)) return
         const n=Number(line.slice(6))
         if(n>=1 && n<=count) {pages.add(n);progress(n)}
@@ -53,7 +57,7 @@ async function prepareAnimations(file,folder,count,signal,progress) {
       created.push(dest)
       files[n]=name
     }
-    return files
+    return {files,stops}
   } catch(error) {
     await Promise.allSettled(created.map(dest=>fs.unlink(dest)))
     throw error

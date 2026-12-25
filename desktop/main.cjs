@@ -5,7 +5,7 @@ const path = require('node:path')
 const fs = require('node:fs/promises')
 const { createReadStream } = require('node:fs')
 const { Readable } = require('node:stream')
-const { readDeck, rememberConversion, wordText } = require('./convert.cjs')
+const { readDeck, conversionCache, wordText } = require('./convert.cjs')
 
 const updates=require('./updates.cjs')
 const root = path.resolve(__dirname, '..')
@@ -27,7 +27,7 @@ async function mediaTask(fn) {
   try {return await fn(processing.signal)} finally {processing=null}
 }
 const {projects,isProject}=require('./projects.cjs')
-let library,rootFolder,currentProject=null,pendingDeck
+let library,conversions,rootFolder,currentProject=null,pendingDeck,importScan
 // Keep one immutable source per open large PDF. Send PDF.js only the
 // ranges it requests, including when a user jumps to a distant slide.
 const pdfSources=new Map()
@@ -264,9 +264,9 @@ const actions = {
       filters:[{name:'Presentations',extensions:['pdf','ppt','pptx','html']}]
     })).filePaths[0]
     if(!file) return
-    const deck=await readDeck(file)
+    const {scan,...deck}=await readDeck(file,conversions)
     if(sample) deck.name='Beyond the Horizon'
-    pendingDeck={file,deck}
+    pendingDeck={file,deck,scan}
     return exposeDeck(deck)
   },
   deckRange(id,begin,end) {
@@ -278,11 +278,12 @@ const actions = {
   releaseDeck(id) {pdfSources.delete(id)},
   async saveDeck(id) {
     if(sink || !pendingDeck || (id && id!==currentProject)) throw Error('Choose a deck first.')
-    const {file,deck}=pendingDeck
+    const {file,deck,scan}=pendingDeck
     pendingDeck=null
     const project=id?await library.open(id):await library.create(deck.name)
     await library.attach(project.notesKey,file,deck)
-    rememberConversion(deck,library.workspace(project.notesKey))
+    await conversions.remember(deck,project.notesKey)
+    if(scan) importScan={id:project.notesKey,...scan}
     deckKeys.add(project.notesKey)
     return {name:project.name,notesKey:project.notesKey,powerPoint:/\.pptx?$/i.test(file)}
   },
@@ -296,7 +297,7 @@ const actions = {
     } finally {rendering=null}
   },
   cancelAnimations() {rendering?.abort()},
-  cancelDeck() {pendingDeck=null},
+  cancelDeck() {pendingDeck=importScan=null},
   async openProject(id) {
     if(sink) throw Error('Finish recording or exporting first.')
     const deck=await library.open(id)
@@ -311,7 +312,8 @@ const actions = {
     let embedded,warning
     if(id && pageCount && (!settings?.embeddedVideos || settings.stepGroups===undefined)) {
       try {
-        embedded=await library.videos(id,pageCount,!!settings?.embeddedVideos)
+        embedded=importScan?.id===id && importScan.pageCount===pageCount
+          ? importScan.embedded : await library.videos(id,pageCount,!!settings?.embeddedVideos)
         if(embedded?.skipped) warning='Some PowerPoint videos are linked or unsupported. Use Add media to place a local MP4 or WebM.'
       } catch {
         warning='The slides opened, but the embedded videos could not be read. Check the saved PowerPoint copy and available disk space.'
@@ -338,7 +340,7 @@ const actions = {
       filters: [{ name: 'Presentations', extensions: ['pdf','ppt','pptx','html'] }]
     })
     if (filePaths[0]) {
-      const deck=await readDeck(filePaths[0])
+      const deck=await readDeck(filePaths[0],conversions)
       deck.notesKey=createHash('sha256').update(path.resolve(filePaths[0]).toLowerCase()).digest('hex')
       deckKeys.add(deck.notesKey)
       return exposeDeck(deck)
@@ -524,6 +526,7 @@ app.whenReady().then(async () => {
   await fs.mkdir(folder, { recursive: true })
   rootFolder=folder
   library=projects(rootFolder,file=>shell.trashItem(file))
+  conversions=conversionCache(app.getPath('userData'),library.workspace)
   protocol.handle('studio', serve)
   const ses = session.defaultSession
   ses.setPermissionCheckHandler((wc, type, requesting) =>

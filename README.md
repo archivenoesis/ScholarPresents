@@ -40,7 +40,7 @@ Use the timer beside **Start recording** for a 3, 5 or 10 second countdown. The 
 
 Under **Camera**, choose **Border color** and adjust **Border weight**. Zero hides the border. The weight scales with output resolution. In the editor’s **Camera** tab, change the border for one clip or the whole recording. **Restore recorded border** clears the override for the selected scope.
 
-Large PDFs load on demand. The sidebar renders thumbnails near the visible slides first. The first import of a new PowerPoint uses LibreOffice. Importing the identical file again in the same session can reuse a verified PDF from an existing project. Each import still creates independent copies of the deck and its media.
+Large PDFs load on demand. The sidebar renders thumbnails near the visible slides first. The first import of a new PowerPoint uses LibreOffice. ScholarPresents checks PPTX slide information during conversion. Importing an identical file can reuse a verified project PDF even after restarting the app. The local index stores fingerprints and project IDs for up to 32 conversions. If the source changes or the PDF is missing or modified, the app converts the deck again. Each import still creates independent copies of the deck and its media.
 
 1. Launch **ScholarPresents**. Choose **Open File** for your presentation or **Try sample** for five example slides.
 2. The camera and mic start on in Studio once you grant permission. You can switch either off for the session. Use the chevron to select an input. Speak and watch the private waveform beside the mic. The number shows peak level in dBFS. Amber means loud and red means close to clipping. Lower your input gain if you frequently see red.
@@ -171,15 +171,20 @@ Static slides hold their picture between changes. Animated edits render at up to
 | PowerPoint | Both `.ppt` and `.pptx` need [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/) installed in a standard location for your operating system. Alternatively, save a PDF in PowerPoint. Conversion uses a temporary copy and a separate LibreOffice profile with macros disabled and untrusted links blocked. |
 | HTML | One nonempty `<section>` per slide, up to 200 slides and 2 MB. Headings, paragraphs, lists, emphasis, code and line breaks use the app's theme. Scripts, attributes, external resources, custom CSS and embedded media are discarded. See [the sample talk](examples/talk.html). |
 
-### Play PowerPoint animations automatically
+### Control PowerPoint animations
 
-For PPTX decks that explicitly identify animation steps as WBStep pages, Studio groups the timed pages by their original slide sections. The steps and fades play within a slide, and the editor keeps one video clip and one narration clip per slide visit. Choose **Animations** and **Turn off** to show just the completed slides. Ordinary PowerPoint sections retain their individual slides. Opening an older recording groups consecutive steps where it can preserve the original timing, cuts and takes.
+For a trusted PPT or PPTX project, choose **Animations → Prepare animations** in Studio on Windows with desktop Microsoft PowerPoint installed. For projects with previously prepared videos, choose **Prepare click steps** once. ScholarPresents uses [PowerPoint’s video export](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.presentation.createvideo) on a temporary copy with macros disabled. It saves a muted MP4 per animated slide and remembers the click positions. Preparation takes time and disk space. Reopen the project to reuse these files.
 
-Open a trusted PPT or PPTX project on Windows with LibreOffice and desktop Microsoft PowerPoint installed. In Studio, choose **Animations** and **Prepare animations**. ScholarPresents uses [PowerPoint’s video export](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.presentation.createvideo) on a temporary copy with macros disabled. It saves an MP4 per animated slide in the project, so preparation takes time and extra disk space. You can reuse the files when reopening the project.
+Studio defaults to **On click** for slides with supported page clicks. The opening view is **Frame 1**. Effects that run together or follow one another automatically share a frame. Click the frame count below a slide thumbnail to see the previews and jump to any frame. Each slide keeps its own number, script, and place in the deck.
 
-Choose **Replay slide** to check the timing. Each animated slide starts when you enter it in focus mode or during recording, pauses with the recording and holds its final frame. Advance slides yourself. The camera and added media stay on top. Existing recordings retain their own copy. To return to static slides and the original embedded video controls, choose **Animations** and **Turn off**.
+- Click the slide or use **→**, **↓**, **Page Down** or the next button to reveal a frame. After the final frame, advance to the next slide.
+- Use **←**, **↑**, **Page Up** or the previous button to go back. From the first frame, go back to the previous slide’s last frame. Select a slide thumbnail to start at its opening view.
+- Recording starts at the first frame of the selected slide. **Space** pauses or resumes recording. The editor and export follow your clicks, including backward steps and jumps, with one video and narration clip per slide visit. A single-slide retake stays on that slide.
+- Choose **Animations → Automatic** to play through frames in focus mode or during recording. You still advance slides yourself. **Turn off** shows static slides and restores the original embedded video controls. Existing recordings keep their own media and timing.
 
-PowerPoint applies its saved timings and chooses the pace for untimed clicks. Use rehearsed timings for precise cues. Interactive triggers, links and transitions between slides may differ from a live slide show. The animated background is muted, including any embedded videos or PowerPoint narration. Use the microphone for your own narration.
+PPTX decks with explicitly timed WBStep pages and matching sections already have frames and need no preparation. Ordinary sections retain their individual slides. Older recordings group consecutive steps where the app can preserve original timing, cuts and takes.
+
+Slides with only automatic effects play automatically. Shape triggers, links, complex repeats and transitions between slides may differ from a live PowerPoint show. Newly prepared click sequences include short holds between builds, so **Automatic** may differ from rehearsed timing. PowerPoint narration and embedded videos in the animated background are muted. Added media and the camera appear on top.
 
 ### Play a video embedded in PowerPoint
 

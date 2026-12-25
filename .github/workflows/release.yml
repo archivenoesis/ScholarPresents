@@ -83,15 +83,15 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           gh release create "$tag" "${files[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
             --target "$BUILT_SHA" --latest="$latest" --title "ScholarPresents $version for $os" \
-            --notes "Editor playback now holds the final video frame without seeking backward in the narration.
+            --notes "Control PowerPoint reveals while presenting or recording. Click the slide or press Right or Down to advance. Press Left or Up to go back. Expand the frame count under a slide to jump straight to a reveal.
 
-          Record a new voice track for one slide while keeping the video and camera timing. Clean up narration, match loudness and review long pauses before shortening them. Duplicate a take and compare two versions side by side.
+          Each slide keeps its number, notes and one video and narration clip per visit. The editor and export follow your clicks. Choose Automatic in the Animations menu for timed playback.
 
-          Studio adds a recording countdown, adjustable script scrolling, camera border color and weight, and automatic portrait phone cropping. Supported PowerPoint animation steps stay inside their original slide.
+          For native effects, open a trusted project on Windows with desktop PowerPoint and choose Animations → Prepare animations. For older prepared projects, choose Prepare click steps. Prepared slides play on all three platforms. Shape triggers and complex timings may differ from PowerPoint.
 
-          Export MP4 or WebM with optional marker files. Create editable captions locally after a one-time speech model download and save them as SRT. Check project storage from Home.
+          PowerPoint imports start faster. Importing the same file again can reuse a verified project PDF even after restarting ScholarPresents. Each project keeps its own script, media and recordings.
 
-          Back up your project folder before opening it in this version. Keep using 0.6.0 or later to preserve the new edits.
+          Back up your project folder before upgrading. Use 0.7.0 or later to preserve manual frame timing when editing and exporting.
 
           $note
 

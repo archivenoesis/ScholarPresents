@@ -51,6 +51,22 @@ function release(source) {
   }
 }
 
+function seekAndWait(node,time) {
+  return new Promise((resolve,reject)=>{
+    const controller=new AbortController()
+    const done=ok=>{
+      controller.abort()
+      clearTimeout(limit)
+      if(ok) resolve()
+      else reject(Error('Could not load the requested video frame.'))
+    }
+    const limit=setTimeout(()=>done(false),8000)
+    node.addEventListener('seeked',()=>done(true),{signal:controller.signal})
+    node.addEventListener('error',()=>done(false),{signal:controller.signal})
+    node.currentTime=time
+  })
+}
+
 export function disposeSlide(bundle) {
   for(const source of bundle.sources.values()) release(source)
 }
@@ -79,10 +95,19 @@ export function slideMedia(repaint) {
   const buttons=new Map()
   const resume=new Set()
   const source=item=>active.sources.get(item.file)
-  let animations={}
+  let animations={},stops={},onClick=false
   let stepDeck,started=null,held=0
+  function frames(n) {
+    if(!onClick) return
+    const group=stepDeck?.groups[n-1]
+    if(group?.length>1) return group
+    const times=stops[n]
+    if(animations[n] && Array.isArray(times) && times.length>1 &&
+        times.every((t,i)=>Number.isFinite(t) && t>(times[i-1]??0))) return times
+  }
   const elapsed=()=>held+(started==null?0:(performance.now()-started)/1000)
   function restartSteps() {
+    if(active.cue) return
     held=0
     started=active.items[0]?.step?performance.now():null
   }
@@ -94,17 +119,18 @@ export function slideMedia(repaint) {
   const list=n=>{
     const items=pages[n] || []
     if(!animations[n]) return items
+    const times=frames(n)
     const motion={file:animations[n],type:'video',name:'PowerPoint animation',animation:true,
-      embedded:true,manual:false,audio:false,sound:false,gain:1}
+      embedded:true,manual:!!times,stops:times,audio:false,sound:false,gain:1}
     return [motion,...items.filter(item=>!item.embedded)]
   }
   const layers=()=>active.items.filter(item=>!item.animation)
   const videoNodes=()=>active.items.filter(isVideo).map(source)
 
   function thumbnail(n=number) {
-    const button=$('thumbs').children[n-1]
+    const button=$('thumbs').children[n-1]?.querySelector('.thumb')
     if(!button || saved) return
-    const items=list(n)
+    const items=list(n).filter(item=>!item.stops)
     button.classList.toggle('hasMedia',!!items.length)
     button.dataset.media=items.length+(items.length===1?' item':' items')
     if(n!==number) return
@@ -113,7 +139,7 @@ export function slideMedia(repaint) {
     // Reuse the clean slide visible behind the camera, never the captured frame.
     if(active.slide) {
       ctx.drawImage(active.slide,0,0,preview.width,preview.height)
-      draw(ctx)
+      draw(ctx,true)
     }
   }
 
@@ -123,10 +149,10 @@ export function slideMedia(repaint) {
   }
   function seek(item,position,commit=false) {
     const node=source(item)
-    if(!node || paused || (commit && node.pendingSeek==null)) return
+    if(!node || (paused && !item.stops) || (commit && node.pendingSeek==null)) return
     // Coalesce drag events while the decoder is busy. On release, send
     // the final target immediately instead of waiting for an older one.
-    if(node.seeking && !commit) node.pendingSeek=position
+    if(node.seeking && !commit && !item.stops) node.pendingSeek=position
     else {
       node.pendingSeek=null
       // Hold just the movie frame so the live camera can keep moving.
@@ -181,19 +207,26 @@ export function slideMedia(repaint) {
     }
   }
 
-  function draw(ctx) {
+  function draw(ctx,poster=false) {
     const {width,height}=ctx.canvas
     const time=elapsed()
-    for(const item of visibleItems(active.items,time)) {
+    const items=poster && active.count?layers():visibleItems(active.items,time,active.cue)
+    for(const item of items) {
       const node=source(item)
+      if(item.stops && !node.paused && !node.seeking && node.currentTime>=item.stops[active.frame]) {
+        node.pause()
+        // A slow paint must not leave the next build on screen.
+        if(node.currentTime-item.stops[active.frame]>.1) seek(item,item.stops[active.frame])
+      }
       if(isVideo(item) && !node.heldFrame && node.readyState<2) continue
       const b=overlayBox(item)
       ctx.globalAlpha=item.alpha??1
       ctx.drawImage(node.heldFrame??node,b.x*width,b.y*height,b.width*width,b.height*height)
       ctx.globalAlpha=1
     }
+    if(poster) return
     const last=active.items.findLast(item=>item.step)?.step
-    if(started!=null && last && time>=last.at+last.fade) holdSteps()
+    if(started!=null && last && time>=(active.cue?.fade??last.at+last.fade)) holdSteps()
   }
 
   function place() {
@@ -277,15 +310,37 @@ export function slideMedia(repaint) {
     buttonState()
   }
 
+  function chooseFrame(index,animate=false) {
+    if(!active.count) return
+    const previous=active.frame
+    active.frame=clamp(index,0,active.count-1)
+    const item=active.items[0]
+    const forward=animate && !paused && active.frame===previous+1
+    if(item.step) {
+      const fade=forward?active.items[active.frame].step.fade:0
+      held=0
+      started=fade?performance.now():null
+      active.cue={frame:active.frame,fade}
+    } else {
+      const node=source(item)
+      node.pause()
+      resume.delete(item)
+      const to=item.stops[forward?previous:active.frame]
+      if(node.seeking || Math.abs(node.currentTime-to)>.08) seek(item,to)
+      if(forward) play(item)
+    }
+  }
   function startVideos() {
     restartSteps()
-    for(const item of active.items) if(isVideo(item) && !item.manual) play(item)
+    for(const item of active.items) if(isVideo(item) && (!item.manual || item.stops)) play(item)
   }
   function playAnimation() {
     restartSteps()
     const motion=active.items.find(item=>item.animation && isVideo(item))
-    if(motion) {
+    if(motion && !motion.manual) {
       source(motion).currentTime=0
+      play(motion)
+    } else if(motion?.stops && active.frame===0 && source(motion).currentTime<motion.stops[0]) {
       play(motion)
     }
   }
@@ -298,7 +353,7 @@ export function slideMedia(repaint) {
     }
   }
 
-  function show(bundle,n,image) {
+  function show(bundle,n,image,target=0) {
     select(null)
     if(bundle.project) {
       silence()
@@ -309,14 +364,21 @@ export function slideMedia(repaint) {
     started=null
     number=n
     active.slide=image
+    active.frame=0
+    const first=active.items[0]
+    if(first?.step && first.manual) {
+      active.count=active.items.filter(item=>item.step).length
+      active.cue={frame:0,fade:0}
+    } else active.count=first?.stops?.length||0
     updateButtons()
     for(const item of active.items) bind(item,source(item))
     inlineButtons()
-    thumbnail()
     resume.clear()
-    if(live && paused) for(const item of active.items) if(isVideo(item) && !item.manual) resume.add(item)
+    if(live && paused) for(const item of active.items) if(isVideo(item) && (!item.manual || item.stops)) resume.add(item)
     if(live && !paused) startVideos()
     if(!live && presenting) playAnimation()
+    if(target) chooseFrame(target<0?active.count-1:target)
+    thumbnail()
   }
 
   $('addSlideMedia').onclick=()=>during('Adding media to this slide…',async()=>{
@@ -425,8 +487,39 @@ export function slideMedia(repaint) {
   })
 
   return {
-    setAnimations(files,steps) {animations=files||{};stepDeck=steps},
-    playAnimation,
+    setAnimations(state,steps) {
+      animations=(state?.mode==='auto' && state.timedFiles) || state?.files || {}
+      stops=state?.stops||{}
+      stepDeck=steps
+      onClick=!!state && state.mode!=='auto' && (!!steps || Object.keys(stops).length>0)
+    },
+    frames,
+    // Decode thumbnails only for an expanded list. Seeking this separate,
+    // muted video never disturbs the presentation or its recorded timing.
+    async *framePreviews(n) {
+      const group=frames(n),current=stepDeck
+      if(current) {
+        for(const {page} of group) yield await current.frame(page,160)
+        return
+      }
+      const video=await loadSource({type:'video'},deckUrl(deck,animations[n]))
+      try {
+        for(const time of group) {
+          await seekAndWait(video,time)
+          yield video
+        }
+      } finally {release(video)}
+    },
+    get frameCount(){return active.count||0},
+    get frame(){return active.frame||0},
+    get clickToAdvance(){return !!active.count || (onClick && !active.project && (presenting || live))},
+    stepCue:()=>active.cue,
+    chooseFrame,
+    playAnimation() {
+      if(active.count) chooseFrame(0)
+      else playAnimation()
+      repaint()
+    },
     present(on) {
       if(!live && on && !presenting) playAnimation()
       presenting=on
@@ -446,7 +539,7 @@ export function slideMedia(repaint) {
       deck=key
       try {pages=getMedia(deck)} catch {pages={}}
     },
-    async prepare(n) {
+    async prepare(n,target=0) {
       const current=stepDeck,frames=current?.groups?.[n-1]
       let bundle
       try {bundle=await prepareSlide(list(n),deck)}
@@ -458,11 +551,19 @@ export function slideMedia(repaint) {
         const valid=await Promise.all(list(n).map(item=>prepareSlide([item],deck).catch(()=>null)))
         bundle={items:valid.flatMap(v=>v?.items||[]),sources:new Map(valid.flatMap(v=>v?[...v.sources]:[]))}
       }
+      // Decode the destination before replacing the previous slide. This
+      // prevents a flash of frame one on a backward or direct jump.
+      const motion=bundle.items[0]
+      if(target && motion?.stops) {
+        try {await seekAndWait(bundle.sources.get(motion.file),motion.stops.at(target))}
+        catch(error) {disposeSlide(bundle);throw error}
+      }
       if(frames?.length>1) {
         const images=[]
         try {
           for(const {page,at,fade} of frames) {
             const item=stepImage('step-'+page,at,fade)
+            item.manual=onClick
             bundle.sources.set(item.file,await current.frame(page,$('canvas').width))
             images.push(item)
           }
@@ -487,6 +588,8 @@ export function slideMedia(repaint) {
       disposeSlide(active)
       active=saved.active
       number=saved.number
+      started=null
+      held=active.cue?.fade||0
       saved=null
       inlineButtons()
       updateButtons()
@@ -495,23 +598,10 @@ export function slideMedia(repaint) {
       select(null)
       silence()
       held=0
-      await Promise.all(videoNodes().map(async node=>{
-        if(node.currentTime>0 || node.ended) {
-          await new Promise((resolve,reject)=>{
-            const controller=new AbortController()
-            const done=ok=>{
-              controller.abort()
-              clearTimeout(limit)
-              if(ok) resolve()
-              else reject(Error('Could not restart slide video.'))
-            }
-            const limit=setTimeout(()=>done(false),8000)
-            node.addEventListener('seeked',()=>done(true),{signal:controller.signal})
-            node.addEventListener('error',()=>done(false),{signal:controller.signal})
-            node.currentTime=0
-          })
-        }
-      }))
+      active.frame=0
+      if(active.cue) active.cue={frame:0,fade:0}
+      await Promise.all(videoNodes().filter(node=>node.currentTime>0 || node.ended)
+        .map(node=>seekAndWait(node,0)))
       repaint()
     },
     start() { live=true;paused=false;updateButtons();startVideos() },
@@ -522,7 +612,7 @@ export function slideMedia(repaint) {
         for(const item of active.items) if(isVideo(item) && !source(item).paused) resume.add(item)
         silence()
       } else {
-        if(active.items[0]?.step) started=performance.now()
+        if(active.items[0]?.step && (!active.cue || held<active.cue.fade)) started=performance.now()
         for(const item of resume) play(item)
         resume.clear()
       }

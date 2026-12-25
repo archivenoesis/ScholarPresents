@@ -111,6 +111,12 @@ function placement(pic,w,h) {
     width:width*scale/16,height:height*scale/9,aspect:width/height}
 }
 
+// Inspect the PPTX while LibreOffice makes the PDF. The early scan never
+// writes files. Embedded movies still come from the saved project copy.
+async function scanSlides(file) {
+  return extractVideos(file,null,null)
+}
+
 async function extractVideos(file,dir,pageCount,checkStepsOnly=false) {
   const zip=await openPromise(file,{autoClose:false})
   const entries=new Map(),created=[],media={}
@@ -130,6 +136,8 @@ async function extractVideos(file,dir,pageCount,checkStepsOnly=false) {
     for await(const entry of zip.eachEntry()) {
       if(entry.fileName.startsWith('ppt/')) entries.set(entry.fileName,entry)
     }
+    const scanning=dir===null
+    if(scanning && [...entries.keys()].some(name=>/^ppt\/media\/.*\.(mp4|m4v|mov|webm)$/i.test(name))) return null
     const presentation='ppt/presentation.xml',order=[],ids=[],sections=[]
     const links=await rels(presentation)
     let w,h,section,steps=true
@@ -143,6 +151,7 @@ async function extractVideos(file,dir,pageCount,checkStepsOnly=false) {
       } else if(tag==='sldId' && section) section.push(a.id)
     },tag=>{if(tag==='section') section=null})
     if(!order.length || order.length>500 || !(w>0 && h>0)) throw Error('Invalid slide layout.')
+    if(scanning) pageCount=order.length
     if(checkStepsOnly && !steps) return {media,skipped}
     const slides=[]
     async function inspect(slide) {
@@ -163,6 +172,7 @@ async function extractVideos(file,dir,pageCount,checkStepsOnly=false) {
     if(slides.length!==pageCount) throw Error('Slide order differs from the converted PDF.')
     const groups=steps && stepGroups(ids,sections,slides)
     const result=()=>groups?{media,skipped,groups}:{media,skipped}
+    if(scanning) return slides.some(s=>s.pictures.length)?null:{pageCount,embedded:result()}
     if(checkStepsOnly) return result()
     for(const [index,{pictures,slide}] of slides.entries()) {
       if(!pictures.length) continue
@@ -194,4 +204,4 @@ async function extractVideos(file,dir,pageCount,checkStepsOnly=false) {
     throw error
   } finally {zip.close()}
 }
-module.exports={extractVideos}
+module.exports={extractVideos,scanSlides}

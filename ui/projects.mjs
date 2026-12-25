@@ -65,7 +65,7 @@ export function setupHome(load,hideMedia) {
         slides.length?'Embedded videos ready on '+slides.length+' slides. Press Play on a video.':'')
       clearEditor()
       document.body.dataset.project=id||''
-      if(groups) message=groups.length+' slides · Timed animation steps stay inside each slide.'
+      if(groups) message=groups.length+' slides · Animation frames stay inside each slide.'
       return groups
     })
     if(message) notify(message)

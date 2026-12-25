@@ -29,6 +29,17 @@ aside{background:white;border-right:1px solid var(--edge);width:var(--rail);disp
 .tag{background:#f0f1f6;color:var(--muted);font-size:12px;font-weight:570;padding:4px 8px;border-radius:6px;letter-spacing:0}
 #thumbs,#markers,#list{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#d5d6df transparent}
 #thumbs{padding:4px 19px 16px 10px;display:flex;flex-direction:column;gap:19px}
+.slideEntry{flex:none;min-width:0}
+.frameToggle,.frameChoice{justify-content:flex-start;color:var(--muted);font-size:12px;gap:6px}
+.frameToggle{margin:7px 0 -5px 26px;padding:0 6px;height:26px}
+.frameToggle svg{width:14px;height:14px;transition:transform .15s}
+.frameToggle[aria-expanded=true] svg{transform:rotate(90deg)}
+.frameToggle[aria-expanded=true],.thumb[aria-current]+.frameToggle{color:var(--purple)}
+.frameList{margin:9px -5px 0 37px;padding-left:5px;border-left:2px solid var(--edge);display:grid;gap:2px}
+.frameChoice{width:100%;height:auto;padding:6px;font-size:11px;border-radius:6px}
+.frameChoice canvas{width:44%;aspect-ratio:16/9;background:white;border-radius:3px;box-shadow:0 0 0 1px #25254419}
+.frameChoice[aria-current]{background:var(--tint);color:var(--purple);font-weight:680}
+.frameChoice[aria-current] canvas{outline:1.5px solid var(--purple)}
 .thumb{width:100%;height:auto;display:flex;padding:0;gap:9px;color:var(--muted);font-size:12px;flex:none}
 .thumb span{width:21px;text-align:center;flex:none}
 .thumb canvas{width:calc(100% - 30px);aspect-ratio:16/9;background:var(--bg);border-radius:6px;box-shadow:0 0 0 1px #25254419}
@@ -52,7 +63,9 @@ aside{background:white;border-right:1px solid var(--edge);width:var(--rail);disp
 #overlay:hover,#overlay:focus-visible,#overlay:active{outline:2px dashed white;box-shadow:0 0 0 3px var(--purple)}
 #handle{position:absolute;bottom:-10px;right:-10px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:white;box-shadow:0 1px 6px #211f4640;cursor:nwse-resize;color:var(--purple)}
 .step{justify-content:center;height:76px;font-size:13px;font-weight:550}
-#position{text-align:center;min-width:108px;font-variant-numeric:tabular-nums}
+.slidePosition{display:grid;gap:2px;text-align:center;min-width:108px;font-variant-numeric:tabular-nums}
+#framePosition{font-size:11px;color:var(--purple)}
+#canvas.clickSteps{cursor:pointer}
 .focus aside,.focus header{display:none}
 .dock,.editTools{background:white;box-shadow:0 6px 22px #181c390c,0 1px 3px #181c3908;border:1px solid var(--edge);border-radius:18px}
 .dock{align-self:center;gap:12px;padding:13px 15px;max-width:100%}

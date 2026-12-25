@@ -4,15 +4,26 @@ export const stepImage=(file,at,fade=0)=>({
   type:'image',animation:true,step:{at,fade},file,x:0,y:0,width:1,height:1,aspect:16/9
 })
 
-export function visibleItems(items,time) {
+export function visibleItems(items,time,cue) {
   if(!items?.[0]?.step) return items||[]
-  const index=items.findLastIndex(item=>item.step && item.step.at<=time)
-  const current=items[Math.max(0,index)]
-  const elapsed=time-current.step.at
-  const visible=index>0 && elapsed<current.step.fade
-    ? [items[index-1],{...current,alpha:elapsed/current.step.fade}]
+  const manual=items[0].manual
+  const index=manual?cue?.frame??0:Math.max(0,items.findLastIndex(item=>item.step && item.step.at<=time))
+  const current=items[index]
+  const elapsed=time-(manual?cue?.time??0:current.step.at)
+  const fade=manual?cue?.fade:current.step.fade
+  const visible=index>0 && elapsed<fade
+    ? [items[index-1],{...current,alpha:elapsed/fade}]
     : [current]
   return visible.concat(items.filter(item=>!item.step))
+}
+
+// A recording can visit the same slide more than once. Look up its last
+// click in source time so trims, jumps and restored takes retain their cues.
+export function recordedItems(clip,time,playback) {
+  const start=clip.mediaStart||0
+  if(!clip.media?.[0]?.step || !clip.media[0].manual) return visibleItems(clip.media,time-start)
+  const cue=playback?.steps?.findLast(e=>e.time<=time+.00001 && e.time>=start-.00001)
+  return visibleItems(clip.media,time,cue)
 }
 
 // Older recordings of a step deck stored each reveal as a separate page.
