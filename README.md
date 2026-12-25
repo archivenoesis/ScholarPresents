@@ -6,7 +6,7 @@
 | --- | --- |
 | Windows x64 | [EXE](https://github.com/archivenoesis/ScholarPresents/releases/latest/download/ScholarPresents-Setup-x64.exe) · Unsigned. You may see a publisher warning. |
 | macOS, Apple silicon and Intel | [Universal DMG releases](https://github.com/archivenoesis/ScholarPresents/releases?q=macos) · Drag the app to Applications. This ad-hoc signed build lacks notarization and Gatekeeper may block it. |
-| Ubuntu and Debian x64 | [DEB releases](https://github.com/archivenoesis/ScholarPresents/releases?q=linux) · Open the package with your system installer. |
+| Ubuntu and Debian x64 | [DEB](https://github.com/archivenoesis/ScholarPresents/releases/download/linux-v0.7.0/ScholarPresents-Linux-x64.deb) · Open the package with your system installer. |
 
 Each release includes an optional SHA256SUMS.txt file. Compare its SHA-256 checksum to the one calculated from your installer to check that the downloaded bytes match the release.
 
